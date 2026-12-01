@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,7 +21,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { QrCode, Pencil, Trash2, Upload, Search, RefreshCw, Copy, Check, X } from "lucide-react";
+import { QrCode, Pencil, Trash2, Upload, Search, RefreshCw, Check, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
 import {
@@ -58,6 +58,7 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
   const [activeQr, setActiveQr] = useState<QrJoinToken | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(QR_EXPIRY_SECONDS);
   const [joinRequests, setJoinRequests] = useState<JoinRequest[]>([]);
+  const rotatingRef = useRef(false);
 
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
@@ -90,13 +91,19 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
   }, [classId, loadStudents]);
 
   const generateFreshQr = useCallback(
-    async (previousToken?: string) => {
-      if (previousToken) {
-        await invalidateJoinToken(previousToken);
+    (previousToken?: string) => {
+      if (rotatingRef.current) return;
+      rotatingRef.current = true;
+      try {
+        if (previousToken) {
+          void invalidateJoinToken(previousToken);
+        }
+        const next = createJoinToken(classId, className);
+        setActiveQr(next);
+        setSecondsLeft(QR_EXPIRY_SECONDS);
+      } finally {
+        rotatingRef.current = false;
       }
-      const next = await createJoinToken(classId, className);
-      setActiveQr(next);
-      setSecondsLeft(QR_EXPIRY_SECONDS);
     },
     [classId, className]
   );
@@ -108,6 +115,7 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
         invalidateJoinToken(activeQr.token);
         setActiveQr(null);
       }
+      rotatingRef.current = false;
       return;
     }
 
@@ -117,6 +125,7 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
     }
 
     const unsubToken = subscribeToJoinToken(activeQr.token, (usedBy) => {
+      if (rotatingRef.current) return;
       toast.info(`QR used by ${usedBy || "a student"} — generating new QR code`);
       generateFreshQr();
     });
@@ -125,6 +134,7 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
       const remaining = Math.max(0, Math.ceil((activeQr.expiresAt - Date.now()) / 1000));
       setSecondsLeft(remaining);
       if (remaining <= 0) {
+        clearInterval(interval);
         generateFreshQr(activeQr.token);
       }
     }, 500);
@@ -152,8 +162,10 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
       name: req.studentName,
       email: req.studentEmail,
       rollNumber: req.rollNumber,
+      photo: req.studentPhoto,
     });
     await updateJoinRequestStatus(req.id, "approved");
+    setJoinRequests((prev) => prev.filter((r) => r.id !== req.id));
     toast.success(`${req.studentName} enrolled in class`);
     loadStudents();
     onDataChange?.();
@@ -161,6 +173,7 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
 
   const handleRejectRequest = async (req: JoinRequest) => {
     await updateJoinRequestStatus(req.id, "rejected");
+    setJoinRequests((prev) => prev.filter((r) => r.id !== req.id));
     toast.info(`Rejected request from ${req.studentName}`);
   };
 
@@ -265,40 +278,66 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
       </div>
 
       {/* Pending Join Requests */}
-      {joinRequests.length > 0 && (
-        <Card className="border-primary/40">
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center justify-between text-base">
-              <span>Pending Join Requests</span>
-              <Badge className="font-mono text-xs tabular-nums">{joinRequests.length}</Badge>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {joinRequests.map((req) => (
+      <Card className={joinRequests.length > 0 ? "border-primary/40" : ""}>
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center justify-between text-base">
+            <span>Join Requests</span>
+            <Badge variant={joinRequests.length > 0 ? "default" : "outline"} className="font-mono text-xs tabular-nums">
+              {joinRequests.length} pending
+            </Badge>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2.5">
+          {joinRequests.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              No pending student requests. Show the QR code above so students can request to join {className}.
+            </p>
+          ) : (
+            joinRequests.map((req) => (
               <div
                 key={req.id}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl border border-border bg-background/60"
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl border border-border bg-background/60"
               >
-                <div className="min-w-0">
-                  <p className="font-semibold text-sm text-foreground truncate">{req.studentName}</p>
-                  <p className="text-xs text-muted-foreground truncate">
-                    {req.studentEmail}
-                    {req.rollNumber ? ` · Roll: ${req.rollNumber}` : ""}
-                  </p>
+                <div className="flex items-center gap-3 min-w-0">
+                  {req.studentPhoto ? (
+                    <img
+                      src={req.studentPhoto}
+                      alt={req.studentName}
+                      className="h-10 w-10 rounded-full object-cover shrink-0 ring-2 ring-primary/20"
+                    />
+                  ) : (
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sage-panel text-sm font-bold text-foreground">
+                      {req.studentName.charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p className="font-semibold text-sm text-foreground truncate">{req.studentName}</p>
+                      {req.rollNumber && (
+                        <Badge variant="secondary" className="text-[11px] font-mono">
+                          {req.rollNumber}
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted-foreground truncate">{req.studentEmail}</p>
+                    <p className="text-[11px] text-muted-foreground/80">
+                      Requested {new Date(req.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                    </p>
+                  </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <Button size="sm" onClick={() => handleApproveRequest(req)} className="gap-1.5 h-8 text-xs">
-                    <Check className="h-3.5 w-3.5" /> Approve
+                    <Check className="h-3.5 w-3.5" /> Accept
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => handleRejectRequest(req)} className="gap-1.5 h-8 text-xs text-destructive">
                     <X className="h-3.5 w-3.5" /> Reject
                   </Button>
                 </div>
               </div>
-            ))}
-          </CardContent>
-        </Card>
-      )}
+            ))
+          )}
+        </CardContent>
+      </Card>
 
       {filteredStudents.length === 0 ? (
         <Card className="border-dashed">
@@ -389,28 +428,14 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
               <Progress value={(secondsLeft / QR_EXPIRY_SECONDS) * 100} className="h-1.5" />
             </div>
 
-            <div className="flex w-full gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                className="flex-1 gap-2 text-xs"
-                onClick={() => {
-                  if (!joinUrl) return;
-                  navigator.clipboard.writeText(joinUrl);
-                  toast.success("Join link copied");
-                }}
-              >
-                <Copy className="h-3.5 w-3.5" /> Copy Join Link
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                className="gap-2 text-xs"
-                onClick={() => generateFreshQr(activeQr?.token)}
-              >
-                <RefreshCw className="h-3.5 w-3.5" /> New QR
-              </Button>
-            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              className="w-full gap-2 text-xs"
+              onClick={() => generateFreshQr(activeQr?.token)}
+            >
+              <RefreshCw className="h-3.5 w-3.5" /> Generate New QR
+            </Button>
           </div>
         </DialogContent>
       </Dialog>

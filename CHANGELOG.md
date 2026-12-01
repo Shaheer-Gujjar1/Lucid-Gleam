@@ -23,6 +23,7 @@
 - Removed redundant `Reminders` sub-tab from `SettingsPage` and visually upgraded `RemindersPage` with filter pills, exact `startOfDay` day counts, editorial layout, and `EditorialGuidePanel`.
 - Removed `BulkImport` from `SettingsPage` and deleted dead files (`BulkImport.tsx`, `AssignmentReminders.tsx`, `FloatingOrbs.tsx`, `NavLink.tsx`, `App.css`, `src/integrations/supabase/`) and unused `BEHAVIOUR_VALUES` constants.
 - Rebranded application name from `Lucid Gleam` to `Mark Me` (and sidebar badge `L` to `M`) across `index.html`, `AppSidebar`, `Footer`, `InstituteList`, `RemindersPage`, `DESIGN.md`, `README.md`, and `what-is-lucid-gleam.md`.
+- Made enrolled class cards clickable in `StudentPortalPage` with a class detail dialog and direct **Mark Attendance (Scan QR)** actions so students can open any enrolled subject/class and scan the teacher's live 40-second attendance QR code.
 - Enforced an 80-character limit and code/HTML/SQL-injection validation on behaviour comments at both UI (`ClassBehaviour`) and IndexedDB (`upsertBehaviour`) boundaries (`src/lib/marksBudget.ts`).
 
 ### Authentication & Role System
@@ -33,5 +34,30 @@
 - Added a temporary `TEMP_DEV_DEMO` Demo Account selector (`teacher` / `student` / `admin`) on `LoginPage` (`src/lib/auth.ts`, `src/contexts/AuthContext.tsx`, `src/pages/LoginPage.tsx`) for development testing.
 - Removed duplicate topbar profile badge from `AppLayout` and converted the `AppSidebar` profile avatar into an interactive account popover (name, email, role, Settings link, and Sign out).
 - Replaced manual student addition in `ClassStudents` with a single-use, 40-second auto-rotating QR code enrollment system (`src/lib/qrEnrollment.ts`, `JoinClassPage`) with pending join request approval/rejection.
-- Added an in-app camera QR scanner (`html5-qrcode`) to `StudentPortalPage` so students can scan teacher QR codes directly from Student Mode.
+- Added an in-app camera QR scanner (`html5-qrcode`) to `StudentPortalPage` (and removed link-paste/copy fallback for QR-only enrollment).
+- Redesigned `StudentPortalPage` with concentric-ring empty state, bento class stat cards (attendance progress, behaviour points, graded tasks), and a framed QR viewfinder modal.
+- Added temporary `TEMP_DEV_HTTPS` (`@vitejs/plugin-basic-ssl`) in `vite.config.ts` and automatic camera-ID fallback in `StudentPortalPage` for local HTTPS camera access.
+- Added `firestore.rules` defining UOL role-based Firestore security rules for `qrJoinTokens` and `joinRequests`.
+- Enabled temporary demo-account access in `firestore.rules` (`TEMP_DEV_DEMO`) and added live pending join request status to `StudentPortalPage` (`subscribeToStudentJoinRequests`).
+- Upgraded `ClassStudents` Join Requests card to always show pending requests with full student details (photo/initials, name, UOL email, roll number, request time) and Accept/Reject actions, plus `BroadcastChannel` + merged local/remote sync in `qrEnrollment.ts`.
+- Replaced manual attendance in `ClassAttendance` with clickable Lecture Cards and a single-use 40s Dynamic QR attendance system (`qrAttendanceTokens`, `attendanceScans`, `JoinClassPage`).
+- Redesigned `StudentPortalPage` with concentric-ring empty state, bento class stat cards (attendance progress, behaviour points, graded tasks), and a framed QR viewfinder modal.
+- Added temporary `TEMP_DEV_HTTPS` (`@vitejs/plugin-basic-ssl`) in `vite.config.ts` and automatic camera-ID fallback in `StudentPortalPage` for local HTTPS camera access.
+- Added `firestore.rules` defining UOL role-based Firestore security rules for `qrJoinTokens` and `joinRequests`.
+- Enabled temporary demo-account access in `firestore.rules` (`TEMP_DEV_DEMO`) and added live pending join request status to `StudentPortalPage` (`subscribeToStudentJoinRequests`).
+- Upgraded `ClassStudents` Join Requests card to always show pending requests with full student details (photo/initials, name, UOL email, roll number, request time) and Accept/Reject actions, plus `BroadcastChannel` + merged local/remote sync in `qrEnrollment.ts`.
+- Replaced manual attendance in `ClassAttendance` with clickable Lecture Cards and a single-use 40s Dynamic QR attendance system (`qrAttendanceTokens`, `attendanceScans`, `JoinClassPage`).
+- Added an in-app camera QR scanner (`html5-qrcode`) to `StudentPortalPage` (and removed link-paste/copy fallback for QR-only enrollment).
+- Redesigned `StudentPortalPage` with concentric-ring empty state, bento class stat cards (attendance progress, behaviour points, graded tasks), and a framed QR viewfinder modal.
+- Added temporary `TEMP_DEV_HTTPS` (`@vitejs/plugin-basic-ssl`) in `vite.config.ts` and automatic camera-ID fallback in `StudentPortalPage` for local HTTPS camera access.
+- Added `firestore.rules` defining UOL role-based Firestore security rules for `qrJoinTokens` and `joinRequests`.
+- Enabled temporary demo-account access in `firestore.rules` (`TEMP_DEV_DEMO`) and added live pending join request status to `StudentPortalPage` (`subscribeToStudentJoinRequests`).
+- Upgraded `ClassStudents` Join Requests card to always show pending requests with full student details (photo/initials, name, UOL email, roll number, request time) and Accept/Reject actions, plus `BroadcastChannel` + merged local/remote sync in `qrEnrollment.ts`.
+- Replaced manual attendance in `ClassAttendance` with clickable Lecture Cards and a single-use 40s Dynamic QR attendance system (`qrAttendanceTokens`, `attendanceScans`, `JoinClassPage`).
+- Redesigned `StudentPortalPage` with concentric-ring empty state, bento class stat cards (attendance progress, behaviour points, graded tasks), and a framed QR viewfinder modal.
+- Added temporary `TEMP_DEV_HTTPS` (`@vitejs/plugin-basic-ssl`) in `vite.config.ts` and automatic camera-ID fallback in `StudentPortalPage` for local HTTPS camera access.
+- Added `firestore.rules` defining UOL role-based Firestore security rules for `qrJoinTokens` and `joinRequests`.
+- Enabled temporary demo-account access in `firestore.rules` (`TEMP_DEV_DEMO`) and added live pending join request status to `StudentPortalPage` (`subscribeToStudentJoinRequests`).
+- Upgraded `ClassStudents` Join Requests card to always show pending requests with full student details (photo/initials, name, UOL email, roll number, request time) and Accept/Reject actions, plus `BroadcastChannel` + merged local/remote sync in `qrEnrollment.ts`.
+- Replaced manual attendance in `ClassAttendance` with clickable Lecture Cards and a single-use 40s Dynamic QR attendance system (`qrAttendanceTokens`, `attendanceScans`, `JoinClassPage`).
 - Streamlined `ClassSchedule` (`src/components/classes/ClassSchedule.tsx`, `src/lib/db.ts`) with instant/debounced auto-save, `endTime > startTime` validation, duplicate subject checks, and optional per-lecture subject assignment (`LecturePeriod.subjectId`).

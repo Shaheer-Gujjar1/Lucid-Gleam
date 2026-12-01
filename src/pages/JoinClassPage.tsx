@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { EditorialGuidePanel } from "@/components/ui/EditorialGuidePanel";
 import { useAuth } from "@/contexts/AuthContext";
-import { consumeAndSendJoinRequest } from "@/lib/qrEnrollment";
+import { consumeAndSendJoinRequest, consumeAttendanceQr } from "@/lib/qrEnrollment";
 import { QrCode, CheckCircle2, AlertCircle, ArrowLeft, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -16,13 +16,44 @@ export default function JoinClassPage() {
   const navigate = useNavigate();
   const { profile } = useAuth();
 
+  const qrType = searchParams.get("type") === "attendance" ? "attendance" : "enroll";
   const classId = searchParams.get("classId") || "";
   const token = searchParams.get("token") || "";
 
   const [rollNumber, setRollNumber] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [sentClass, setSentClass] = useState<string | null>(null);
+  const [doneMessage, setDoneMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Auto-submit attendance QR immediately when scanned
+  useEffect(() => {
+    if (qrType !== "attendance" || !profile || !classId || !token || doneMessage || error) return;
+    let active = true;
+    setSubmitting(true);
+    consumeAttendanceQr({
+      classId,
+      token,
+      studentName: profile.displayName,
+      studentEmail: profile.email,
+    })
+      .then((scan) => {
+        if (!active) return;
+        setDoneMessage(`Marked Present for Lecture ${scan.lectureNumber} (${scan.date}).`);
+        toast.success("Attendance marked!");
+      })
+      .catch((err) => {
+        if (!active) return;
+        const msg = err instanceof Error ? err.message : "Failed to mark attendance.";
+        setError(msg);
+        toast.error(msg);
+      })
+      .finally(() => {
+        if (active) setSubmitting(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [qrType, profile, classId, token, doneMessage, error]);
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,9 +67,10 @@ export default function JoinClassPage() {
         token,
         studentName: profile.displayName,
         studentEmail: profile.email,
+        studentPhoto: profile.photoURL || undefined,
         rollNumber,
       });
-      setSentClass(req.className);
+      setDoneMessage(`Your request to join ${req.className} has been submitted.`);
       toast.success("Join request sent to teacher!");
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to process QR code.";
@@ -57,9 +89,11 @@ export default function JoinClassPage() {
         </Button>
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground mb-1">
-            QR Class Enrollment
+            {qrType === "attendance" ? "QR Attendance" : "QR Class Enrollment"}
           </p>
-          <h1 className="text-3xl font-extrabold text-foreground tracking-tight">Join Class</h1>
+          <h1 className="text-3xl font-extrabold text-foreground tracking-tight">
+            {qrType === "attendance" ? "Mark Attendance" : "Join Class"}
+          </h1>
         </div>
       </div>
 
@@ -71,18 +105,37 @@ export default function JoinClassPage() {
                 <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
                 <p>Invalid QR link. Please scan the live QR code shown by your teacher.</p>
               </div>
-            ) : sentClass ? (
+            ) : doneMessage ? (
               <div className="space-y-4">
                 <div className="h-12 w-12 rounded-2xl bg-primary/20 text-foreground flex items-center justify-center">
                   <CheckCircle2 className="h-6 w-6" />
                 </div>
-                <h2 className="text-xl font-bold text-foreground">Request Sent!</h2>
-                <p className="text-sm text-muted-foreground">
-                  Your request to join <span className="font-semibold text-foreground">{sentClass}</span> has been submitted. The QR code has been invalidated.
-                </p>
+                <h2 className="text-xl font-bold text-foreground">
+                  {qrType === "attendance" ? "Attendance Marked!" : "Request Sent!"}
+                </h2>
+                <p className="text-sm text-muted-foreground">{doneMessage}</p>
                 <Button onClick={() => navigate("/")} variant="outline">
                   Back to Student Portal
                 </Button>
+              </div>
+            ) : qrType === "attendance" ? (
+              <div className="space-y-4">
+                {submitting ? (
+                  <div className="flex items-center gap-3 text-sm text-muted-foreground py-4">
+                    <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                    <span>Verifying attendance QR...</span>
+                  </div>
+                ) : error ? (
+                  <div className="space-y-4">
+                    <div className="flex items-start gap-2.5 rounded-xl border border-destructive/40 bg-destructive/10 p-3.5 text-xs text-destructive">
+                      <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                      <span>{error}</span>
+                    </div>
+                    <Button onClick={() => navigate("/")} variant="outline">
+                      Back to Student Portal
+                    </Button>
+                  </div>
+                ) : null}
               </div>
             ) : (
               <form onSubmit={handleJoin} className="space-y-4">
@@ -129,13 +182,13 @@ export default function JoinClassPage() {
           eyebrow="Single-Use Security"
           number="40s"
           title="Dynamic QR verification."
-          description="Each QR code expires after 40 seconds or immediately after one student submits a join request."
+          description="Each QR code expires after 40 seconds or immediately after one student scans it."
           highlights={[
-            "One scan = one request.",
+            "One scan = one submission.",
             "Auto-rotates every 40s.",
-            "Teacher approves your entry.",
+            "Instant verification.",
           ]}
-          footer="Mark Me · Enrollment"
+          footer="Mark Me · Verification"
         />
       </div>
     </div>

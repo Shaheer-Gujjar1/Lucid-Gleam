@@ -3,12 +3,13 @@ import { useNavigate } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Progress } from "@/components/ui/progress";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
 } from "@/components/ui/dialog";
 import { EditorialGuidePanel } from "@/components/ui/EditorialGuidePanel";
 import { useAuth } from "@/contexts/AuthContext";
@@ -31,15 +32,17 @@ import {
   calculateStudentBehaviourPoints,
   getExcusedAsPresent,
 } from "@/lib/marksBudget";
-import { BookOpen, Calendar, Heart, ClipboardList, QrCode, ArrowUpRight, Camera } from "lucide-react";
+import { Calendar, Heart, ClipboardList, ArrowUpRight, Camera, QrCode, RefreshCw, AlertCircle, Clock } from "lucide-react";
 import { Html5Qrcode } from "html5-qrcode";
 import { toast } from "sonner";
+import { JoinRequest, subscribeToStudentJoinRequests } from "@/lib/qrEnrollment";
 
 interface EnrolledClassSummary {
   classData: Class;
   attendanceRate: number;
   behaviourPoints: number;
-  gradedTasks: Array<{ task: Task; score: number }>;
+  gradedCount: number;
+  totalTasksCount: number;
 }
 
 const QR_READER_ID = "student-qr-reader";
@@ -48,9 +51,12 @@ export default function StudentPortalPage() {
   const { profile } = useAuth();
   const navigate = useNavigate();
   const [summaries, setSummaries] = useState<EnrolledClassSummary[]>([]);
+  const [myRequests, setMyRequests] = useState<JoinRequest[]>([]);
   const [loading, setLoading] = useState(true);
-  const [joinLinkInput, setJoinLinkInput] = useState("");
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [scannerMode, setScannerMode] = useState<"join" | "attendance">("join");
+  const [selectedClass, setSelectedClass] = useState<EnrolledClassSummary | null>(null);
+  const [scannerAttempt, setScannerAttempt] = useState(0);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const scannerRef = useRef<Html5Qrcode | null>(null);
 
@@ -60,8 +66,10 @@ export default function StudentPortalPage() {
         const url = new URL(rawUrl.trim(), window.location.origin);
         const classId = url.searchParams.get("classId");
         const token = url.searchParams.get("token");
+        const type = url.searchParams.get("type");
         if (!classId || !token) return false;
-        navigate(`/join?classId=${encodeURIComponent(classId)}&token=${encodeURIComponent(token)}`);
+        const typeParam = type ? `&type=${encodeURIComponent(type)}` : "";
+        navigate(`/join?classId=${encodeURIComponent(classId)}&token=${encodeURIComponent(token)}${typeParam}`);
         return true;
       } catch {
         return false;
@@ -70,48 +78,61 @@ export default function StudentPortalPage() {
     [navigate]
   );
 
-  const handleOpenJoinLink = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!navigateFromJoinUrl(joinLinkInput)) {
-      toast.error("Please paste a valid QR join link");
-    }
-  };
-
   useEffect(() => {
-    if (!scannerOpen) {
-      if (scannerRef.current) {
-        scannerRef.current.stop().catch(() => {}).finally(() => {
-          scannerRef.current = null;
-        });
+    const stopSafely = async (scanner: Html5Qrcode | null) => {
+      if (!scanner) return;
+      try {
+        if (scanner.isScanning) {
+          await scanner.stop();
+        }
+      } catch {
+        // Ignore html5-qrcode transition errors
       }
+    };
+
+    if (!scannerOpen) {
       setCameraError(null);
       return;
     }
 
     let cancelled = false;
+    let activeScanner: Html5Qrcode | null = null;
+
     const timer = setTimeout(async () => {
       if (cancelled) return;
+      setCameraError(null);
       try {
         const scanner = new Html5Qrcode(QR_READER_ID);
+        activeScanner = scanner;
         scannerRef.current = scanner;
-        await scanner.start(
-          { facingMode: "environment" },
-          { fps: 10, qrbox: { width: 220, height: 220 } },
-          (decodedText) => {
-            if (navigateFromJoinUrl(decodedText)) {
-              setScannerOpen(false);
-            } else {
-              toast.error("Invalid Mark Me QR code");
-            }
-          },
-          () => {}
-        );
+        const onDecoded = (decodedText: string) => {
+          if (navigateFromJoinUrl(decodedText)) {
+            setScannerOpen(false);
+          } else {
+            toast.error("Invalid Mark Me QR code");
+          }
+        };
+        const scanConfig = { fps: 10, qrbox: { width: 210, height: 210 } };
+
+        try {
+          await scanner.start({ facingMode: "environment" }, scanConfig, onDecoded, () => {});
+        } catch {
+          // Fallback to first available camera (common on laptop webcams)
+          const cameras = await Html5Qrcode.getCameras();
+          if (!cameras || cameras.length === 0) {
+            throw new Error("No camera found on this device.");
+          }
+          await scanner.start(cameras[0].id, scanConfig, onDecoded, () => {});
+        }
+        if (cancelled) {
+          await stopSafely(scanner);
+        }
       } catch (err) {
         if (!cancelled) {
           setCameraError(
             err instanceof Error
               ? err.message
-              : "Camera access denied or unavailable. You can paste the join link instead."
+              : "Camera access denied or unavailable."
           );
         }
       }
@@ -120,13 +141,17 @@ export default function StudentPortalPage() {
     return () => {
       cancelled = true;
       clearTimeout(timer);
-      if (scannerRef.current) {
-        scannerRef.current.stop().catch(() => {}).finally(() => {
-          scannerRef.current = null;
-        });
-      }
+      const scanner = activeScanner || scannerRef.current;
+      scannerRef.current = null;
+      void stopSafely(scanner);
     };
-  }, [scannerOpen, navigateFromJoinUrl]);
+  }, [scannerOpen, scannerAttempt, navigateFromJoinUrl]);
+
+  useEffect(() => {
+    if (!profile?.email) return;
+    const unsubReqs = subscribeToStudentJoinRequests(profile.email, setMyRequests);
+    return unsubReqs;
+  }, [profile]);
 
   useEffect(() => {
     async function loadStudentData() {
@@ -144,9 +169,12 @@ export default function StudentPortalPage() {
       const excusedAsPresent = getExcusedAsPresent();
 
       const results: EnrolledClassSummary[] = [];
+      const seenClassIds = new Set<string>();
+
       for (const studentRecord of myRecords) {
         const cls = classes.find((c) => c.id === studentRecord.classId);
         if (!cls) continue;
+        seenClassIds.add(cls.id);
         const [att, beh]: [Attendance[], Behaviour[]] = await Promise.all([
           getAttendanceByClass(cls.id),
           getBehaviourByClass(cls.id),
@@ -156,19 +184,32 @@ export default function StudentPortalPage() {
         const classTasks = tasks.filter((t) => t.classId === cls.id);
         const myGrades = grades.filter((g: Grade) => g.studentId === studentRecord.id);
 
-        const gradedTasks = classTasks
-          .map((task) => {
-            const g = myGrades.find((gr) => gr.taskId === task.id);
-            return g ? { task, score: g.score } : null;
-          })
-          .filter((x): x is { task: Task; score: number } => x !== null);
-
         results.push({
           classData: cls,
           attendanceRate: myAtt.length > 0 ? Math.round(calculateAttendanceRate(myAtt, excusedAsPresent) * 100) : 100,
           behaviourPoints: calculateStudentBehaviourPoints(myBeh, myAtt),
-          gradedTasks,
+          gradedCount: classTasks.filter((t) => myGrades.some((g) => g.taskId === t.id)).length,
+          totalTasksCount: classTasks.length,
         });
+      }
+
+      // Include approved joinRequests (ensures cross-device visibility even before full cloud DB sync)
+      for (const req of myRequests) {
+        if (req.status === "approved" && !seenClassIds.has(req.classId)) {
+          seenClassIds.add(req.classId);
+          results.push({
+            classData: {
+              id: req.classId,
+              instituteId: "",
+              name: req.className,
+              createdAt: new Date(req.createdAt),
+            },
+            attendanceRate: 100,
+            behaviourPoints: BASE_BEHAVIOUR_POINTS,
+            gradedCount: 0,
+            totalTasksCount: 0,
+          });
+        }
       }
 
       setSummaries(results);
@@ -176,7 +217,7 @@ export default function StudentPortalPage() {
     }
 
     loadStudentData();
-  }, [profile]);
+  }, [profile, myRequests]);
 
   if (loading) {
     return (
@@ -198,81 +239,160 @@ export default function StudentPortalPage() {
           </h1>
           <p className="text-sm text-muted-foreground mt-1">{profile?.email}</p>
         </div>
-        <Button variant="glow" className="gap-2 px-5" onClick={() => setScannerOpen(true)}>
-          <Camera className="h-4 w-4" />
-          <span>Scan Class QR</span>
-          <ArrowUpRight className="h-3.5 w-3.5 opacity-80" />
-        </Button>
+        {summaries.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              className="gap-2 px-4"
+              onClick={() => {
+                setScannerMode("attendance");
+                setScannerOpen(true);
+              }}
+            >
+              <QrCode className="h-4 w-4" />
+              <span>Mark Attendance</span>
+            </Button>
+            <Button
+              variant="glow"
+              className="gap-2 px-5"
+              onClick={() => {
+                setScannerMode("join");
+                setScannerOpen(true);
+              }}
+            >
+              <Camera className="h-4 w-4" />
+              <span>Join Class</span>
+              <ArrowUpRight className="h-3.5 w-3.5 opacity-80" />
+            </Button>
+          </div>
+        )}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_300px] items-start">
         <div className="space-y-4">
-          <Card>
-            <CardContent className="p-4">
-              <form onSubmit={handleOpenJoinLink} className="flex flex-col sm:flex-row gap-2.5">
-                <div className="relative flex-1">
-                  <QrCode className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    value={joinLinkInput}
-                    onChange={(e) => setJoinLinkInput(e.target.value)}
-                    placeholder="Or paste class QR join link..."
-                    className="pl-9"
-                  />
-                </div>
-                <Button type="submit" variant="outline" className="gap-1.5">
-                  <span>Join via Link</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" />
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
-
+          {myRequests.filter((r) => r.status === "pending").length > 0 && (
+            <Card className="border-primary/40">
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center gap-2 text-sm">
+                  <Clock className="h-4 w-4 text-primary" />
+                  Pending Class Requests
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {myRequests
+                  .filter((r) => r.status === "pending")
+                  .map((req) => (
+                    <div
+                      key={req.id}
+                      className="flex items-center justify-between rounded-xl border border-border px-3 py-2 text-xs"
+                    >
+                      <span className="font-semibold text-foreground">{req.className}</span>
+                      <Badge variant="secondary">Pending Approval</Badge>
+                    </div>
+                  ))}
+              </CardContent>
+            </Card>
+          )}
           {summaries.length === 0 ? (
-            <Card className="min-h-[360px] flex items-center justify-center">
-              <CardContent className="text-center py-12 px-6 max-w-md space-y-2">
-                <div className="h-12 w-12 rounded-2xl bg-sage-panel flex items-center justify-center mx-auto mb-4">
-                  <BookOpen className="h-5 w-5 text-foreground/80" />
+            <Card className="min-h-[400px] flex items-center justify-center relative overflow-hidden">
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <div className="h-[220px] w-[220px] rounded-full border border-border/50" />
+                <div className="absolute h-[360px] w-[360px] rounded-full border border-border/35" />
+              </div>
+              <CardContent className="relative z-10 flex flex-col items-center justify-center py-14 px-6 text-center max-w-md">
+                <div className="h-14 w-14 rounded-2xl bg-sage-panel flex items-center justify-center mb-5">
+                  <QrCode className="h-6 w-6 text-foreground/80" />
                 </div>
-                <h3 className="text-lg font-bold text-foreground">No enrolled classes found yet.</h3>
-                <p className="text-sm text-muted-foreground">
-                  Tap &ldquo;Scan Class QR&rdquo; to scan your teacher&apos;s live QR code and request entry to a class.
+                <h2 className="text-xl font-bold text-foreground tracking-tight">
+                  Join your first class.
+                </h2>
+                <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
+                  Point your camera at the 40-second QR code displayed by your teacher to send a class joining request.
                 </p>
+                <Button
+                  variant="glow"
+                  className="gap-2 px-6 mt-6"
+                  onClick={() => {
+                    setScannerMode("join");
+                    setScannerOpen(true);
+                  }}
+                >
+                  <Camera className="h-4 w-4" />
+                  <span>Scan Class QR</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 opacity-80" />
+                </Button>
               </CardContent>
             </Card>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2">
-              {summaries.map(({ classData, attendanceRate, behaviourPoints, gradedTasks }) => (
-                <Card key={classData.id}>
+              {summaries.map((summary) => {
+                const { classData, attendanceRate, behaviourPoints, gradedCount, totalTasksCount } = summary;
+                return (
+                <Card
+                  key={classData.id}
+                  className="hover-lift cursor-pointer transition-colors hover:border-primary/40"
+                  onClick={() => setSelectedClass(summary)}
+                >
                   <CardHeader className="pb-3">
-                    <CardTitle className="flex items-center justify-between text-base">
-                      <span className="truncate">{classData.name}</span>
-                      {classData.subject && <Badge variant="secondary">{classData.subject}</Badge>}
+                    <CardTitle className="flex items-center justify-between gap-2 text-base">
+                      <span className="truncate font-bold">{classData.name}</span>
+                      {classData.subject && (
+                        <Badge variant="secondary" className="shrink-0 text-xs">
+                          {classData.subject}
+                        </Badge>
+                      )}
                     </CardTitle>
                   </CardHeader>
-                  <CardContent className="space-y-3 text-sm">
-                    <div className="flex items-center justify-between">
-                      <span className="flex items-center gap-2 text-muted-foreground">
-                        <Calendar className="h-4 w-4" /> Attendance
-                      </span>
-                      <span className="font-mono font-semibold tabular-nums">{attendanceRate}%</span>
+                  <CardContent className="space-y-4">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="flex items-center gap-1.5 text-muted-foreground">
+                          <Calendar className="h-3.5 w-3.5" /> Attendance
+                        </span>
+                        <span className="font-mono font-semibold text-foreground tabular-nums">
+                          {attendanceRate}%
+                        </span>
+                      </div>
+                      <Progress value={attendanceRate} className="h-1.5" />
                     </div>
-                    <div className="flex items-center justify-between">
-                      <span className="flex items-center gap-2 text-muted-foreground">
-                        <Heart className="h-4 w-4" /> Behaviour Points
-                      </span>
-                      <span className="font-mono font-semibold tabular-nums">
-                        {behaviourPoints} / {BASE_BEHAVIOUR_POINTS}
-                      </span>
+
+                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-border/60">
+                      <div className="rounded-xl bg-sage-panel/60 p-2.5">
+                        <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                          <Heart className="h-3 w-3" /> Behaviour
+                        </p>
+                        <p className="font-mono text-sm font-bold text-foreground mt-0.5 tabular-nums">
+                          {behaviourPoints} / {BASE_BEHAVIOUR_POINTS}
+                        </p>
+                      </div>
+                      <div className="rounded-xl bg-sage-panel/60 p-2.5">
+                        <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                          <ClipboardList className="h-3 w-3" /> Tasks Graded
+                        </p>
+                        <p className="font-mono text-sm font-bold text-foreground mt-0.5 tabular-nums">
+                          {gradedCount} / {totalTasksCount}
+                        </p>
+                      </div>
                     </div>
-                    <div className="flex items-center justify-between pt-2 border-t border-border/60">
-                      <span className="flex items-center gap-2 text-muted-foreground">
-                        <ClipboardList className="h-4 w-4" /> Graded Tasks
-                      </span>
-                      <span className="font-mono font-semibold tabular-nums">{gradedTasks.length}</span>
-                    </div>
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="w-full gap-2 text-xs"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setScannerMode("attendance");
+                        setScannerOpen(true);
+                      }}
+                    >
+                      <QrCode className="h-3.5 w-3.5" />
+                      Mark Attendance (Scan QR)
+                    </Button>
                   </CardContent>
                 </Card>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -280,40 +400,129 @@ export default function StudentPortalPage() {
         <EditorialGuidePanel
           eyebrow="Student Profile"
           number={String(summaries.length).padStart(2, "0")}
-          title="Your academic overview."
-          description="Scan your teacher's 40-second QR code to join a class, then track attendance, behaviour points, and grades here."
+          title={summaries.length === 0 ? "Ready to enroll." : "Your academic overview."}
+          description="Scan your teacher's live 40-second QR code to join a class. Once approved, attendance, behaviour points, and graded tasks appear here."
           highlights={[
             "Role: Student",
             `Enrolled classes: ${summaries.length}`,
-            "Tap Scan Class QR to join.",
+            "100-point behaviour tracking.",
           ]}
           footer="Mark Me · Student"
         />
       </div>
 
+      {/* Enrolled Class Detail Dialog */}
+      <Dialog open={!!selectedClass} onOpenChange={(open) => !open && setSelectedClass(null)}>
+        <DialogContent className="sm:max-w-md">
+          {selectedClass && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="flex items-center justify-between gap-2 pr-6">
+                  <span className="truncate">{selectedClass.classData.name}</span>
+                  {selectedClass.classData.subject && (
+                    <Badge variant="secondary" className="shrink-0 text-xs">
+                      {selectedClass.classData.subject}
+                    </Badge>
+                  )}
+                </DialogTitle>
+                <DialogDescription className="text-xs">
+                  Scan your teacher&apos;s live 40-second attendance QR code during lecture to mark yourself present.
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="space-y-4">
+                <div className="space-y-1.5 rounded-xl border border-border p-3">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="flex items-center gap-1.5 text-muted-foreground">
+                      <Calendar className="h-3.5 w-3.5" /> Overall Attendance
+                    </span>
+                    <span className="font-mono font-semibold text-foreground tabular-nums">
+                      {selectedClass.attendanceRate}%
+                    </span>
+                  </div>
+                  <Progress value={selectedClass.attendanceRate} className="h-2" />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="rounded-xl bg-sage-panel/60 p-3">
+                    <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                      <Heart className="h-3.5 w-3.5" /> Behaviour
+                    </p>
+                    <p className="font-mono text-base font-bold text-foreground mt-1 tabular-nums">
+                      {selectedClass.behaviourPoints} / {BASE_BEHAVIOUR_POINTS}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-sage-panel/60 p-3">
+                    <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                      <ClipboardList className="h-3.5 w-3.5" /> Tasks Graded
+                    </p>
+                    <p className="font-mono text-base font-bold text-foreground mt-1 tabular-nums">
+                      {selectedClass.gradedCount} / {selectedClass.totalTasksCount}
+                    </p>
+                  </div>
+                </div>
+
+                <Button
+                  type="button"
+                  variant="glow"
+                  className="w-full gap-2"
+                  onClick={() => {
+                    setSelectedClass(null);
+                    setScannerMode("attendance");
+                    setScannerOpen(true);
+                  }}
+                >
+                  <Camera className="h-4 w-4" />
+                  Mark Attendance (Scan QR)
+                </Button>
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
       {/* Camera QR Scanner Dialog */}
       <Dialog open={scannerOpen} onOpenChange={setScannerOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-sm">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Camera className="h-5 w-5 text-primary" />
-              Scan Class QR Code
+              {scannerMode === "attendance" ? "Scan Attendance QR" : "Scan Class QR"}
             </DialogTitle>
+            <DialogDescription className="text-xs">
+              {scannerMode === "attendance"
+                ? "Point your camera at the 40-second attendance QR code displayed by your teacher."
+                : "Align the QR code shown by your teacher inside the frame."}
+            </DialogDescription>
           </DialogHeader>
+
           <div className="space-y-3">
             {cameraError ? (
-              <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-xs text-destructive">
-                {cameraError}
+              <div className="rounded-2xl border border-destructive/40 bg-destructive/10 p-5 text-center space-y-3">
+                <AlertCircle className="h-6 w-6 text-destructive mx-auto" />
+                <p className="text-xs text-destructive leading-relaxed">{cameraError}</p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="gap-1.5 text-xs"
+                  onClick={() => setScannerAttempt((n) => n + 1)}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" /> Retry Camera
+                </Button>
               </div>
             ) : (
-              <div
-                id={QR_READER_ID}
-                className="w-full overflow-hidden rounded-xl border border-border bg-black/90 min-h-[260px]"
-              />
+              <div className="relative mx-auto aspect-square w-full max-w-[280px] overflow-hidden rounded-2xl border border-border bg-sidebar">
+                <div id={QR_READER_ID} className="h-full w-full" />
+                {/* Viewfinder corner brackets */}
+                <div className="pointer-events-none absolute inset-6">
+                  <span className="absolute top-0 left-0 h-5 w-5 border-t-2 border-l-2 border-primary rounded-tl-md" />
+                  <span className="absolute top-0 right-0 h-5 w-5 border-t-2 border-r-2 border-primary rounded-tr-md" />
+                  <span className="absolute bottom-0 left-0 h-5 w-5 border-b-2 border-l-2 border-primary rounded-bl-md" />
+                  <span className="absolute bottom-0 right-0 h-5 w-5 border-b-2 border-r-2 border-primary rounded-br-md" />
+                </div>
+              </div>
             )}
-            <p className="text-xs text-muted-foreground text-center">
-              Point your camera at the QR code shown by your teacher.
-            </p>
           </div>
         </DialogContent>
       </Dialog>

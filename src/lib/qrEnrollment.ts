@@ -14,6 +14,23 @@ import { firestore } from "./firebase";
 export const QR_EXPIRY_SECONDS = 40;
 const TOKENS_KEY = "markme-qr-tokens";
 const REQUESTS_KEY = "markme-join-requests";
+const ATT_TOKENS_KEY = "markme-att-qr-tokens";
+const ATT_SCANS_KEY = "markme-att-scans";
+const QR_CHANNEL_NAME = "markme-qr-sync";
+
+function broadcastQrEvent(payload: {
+  type: "token-used" | "requests-updated" | "att-token-used" | "att-scans-updated";
+  token?: string;
+  usedBy?: string;
+}) {
+  try {
+    const ch = new BroadcastChannel(QR_CHANNEL_NAME);
+    ch.postMessage(payload);
+    ch.close();
+  } catch {
+    // Ignore if BroadcastChannel is unsupported
+  }
+}
 
 export interface QrJoinToken {
   token: string;
@@ -31,6 +48,7 @@ export interface JoinRequest {
   className: string;
   studentName: string;
   studentEmail: string;
+  studentPhoto?: string;
   rollNumber?: string;
   status: "pending" | "approved" | "rejected";
   createdAt: number;
@@ -52,7 +70,7 @@ function writeLocalMap<T>(key: string, map: Record<string, T>): void {
   }
 }
 
-export async function createJoinToken(classId: string, className: string): Promise<QrJoinToken> {
+export function createJoinToken(classId: string, className: string): QrJoinToken {
   const now = Date.now();
   const entry: QrJoinToken = {
     token: crypto.randomUUID(),
@@ -67,11 +85,8 @@ export async function createJoinToken(classId: string, className: string): Promi
   local[entry.token] = entry;
   writeLocalMap(TOKENS_KEY, local);
 
-  try {
-    await setDoc(doc(firestore, "qrJoinTokens", entry.token), entry);
-  } catch {
-    // Fallback to localStorage when Firestore is offline/unconfigured
-  }
+  // Write to Firestore non-blockingly so slow/offline Firestore never eats into the 40s timer
+  void setDoc(doc(firestore, "qrJoinTokens", entry.token), entry).catch(() => {});
   return entry;
 }
 
@@ -81,11 +96,7 @@ export async function invalidateJoinToken(token: string): Promise<void> {
     local[token] = { ...local[token], used: true };
     writeLocalMap(TOKENS_KEY, local);
   }
-  try {
-    await updateDoc(doc(firestore, "qrJoinTokens", token), { used: true });
-  } catch {
-    // Ignore
-  }
+  void updateDoc(doc(firestore, "qrJoinTokens", token), { used: true }).catch(() => {});
 }
 
 export function subscribeToJoinToken(
@@ -99,35 +110,57 @@ export function subscribeToJoinToken(
   };
   window.addEventListener("storage", onStorage);
 
+  let ch: BroadcastChannel | null = null;
+  try {
+    ch = new BroadcastChannel(QR_CHANNEL_NAME);
+    ch.onmessage = (e) => {
+      if (e.data?.type === "token-used" && e.data?.token === token) {
+        onUsed(e.data.usedBy);
+      }
+    };
+  } catch {
+    // Ignore
+  }
+
   let unsubFirestore = () => {};
   try {
-    unsubFirestore = onSnapshot(doc(firestore, "qrJoinTokens", token), (snap) => {
-      const data = snap.data() as QrJoinToken | undefined;
-      if (data?.used) onUsed(data.usedBy);
-    });
+    unsubFirestore = onSnapshot(
+      doc(firestore, "qrJoinTokens", token),
+      (snap) => {
+        const data = snap.data() as QrJoinToken | undefined;
+        if (data?.used) onUsed(data.usedBy);
+      },
+      () => {
+        // Ignore Firestore permission/network errors; localStorage listener remains active
+      }
+    );
   } catch {
     // Ignore
   }
 
   return () => {
     window.removeEventListener("storage", onStorage);
+    ch?.close();
     unsubFirestore();
   };
 }
+
 
 export async function consumeAndSendJoinRequest(params: {
   classId: string;
   token: string;
   studentName: string;
   studentEmail: string;
+  studentPhoto?: string;
   rollNumber?: string;
 }): Promise<JoinRequest> {
-  const { classId, token, studentName, studentEmail, rollNumber } = params;
+  const { classId, token, studentName, studentEmail, studentPhoto, rollNumber } = params;
   const now = Date.now();
   let className = "Class";
 
   // Try Firestore transaction first for atomic single-use enforcement
   let usedFirestore = false;
+  let firestoreDenied = false;
   try {
     const tokenRef = doc(firestore, "qrJoinTokens", token);
     const snap = await getDoc(tokenRef);
@@ -151,14 +184,21 @@ export async function consumeAndSendJoinRequest(params: {
     }
   } catch (err) {
     if (usedFirestore) throw err;
+    if (err && typeof err === "object" && "code" in err && (err as { code?: string }).code === "permission-denied") {
+      firestoreDenied = true;
+    }
   }
 
-  // Fallback / local sync check
+  // Fallback / local sync check (same-browser testing)
   if (!usedFirestore) {
     const localTokens = readLocalMap<QrJoinToken>(TOKENS_KEY);
     const data = localTokens[token];
     if (!data || data.classId !== classId) {
-      throw new Error("Invalid or expired QR code.");
+      throw new Error(
+        firestoreDenied
+          ? "Firestore permission denied. Publish firestore.rules in Firebase Console and sign in with a real UOL Google account."
+          : "Invalid or expired QR code."
+      );
     }
     if (data.used) {
       throw new Error("This QR code has already been used. Ask your teacher for the new QR.");
@@ -177,7 +217,8 @@ export async function consumeAndSendJoinRequest(params: {
     className,
     studentName: studentName.trim(),
     studentEmail: studentEmail.trim().toLowerCase(),
-    rollNumber: rollNumber?.trim() || undefined,
+    ...(studentPhoto ? { studentPhoto } : {}),
+    ...(rollNumber?.trim() ? { rollNumber: rollNumber.trim() } : {}),
     status: "pending",
     createdAt: now,
   };
@@ -185,6 +226,8 @@ export async function consumeAndSendJoinRequest(params: {
   const localReqs = readLocalMap<JoinRequest>(REQUESTS_KEY);
   localReqs[request.id] = request;
   writeLocalMap(REQUESTS_KEY, localReqs);
+  broadcastQrEvent({ type: "token-used", token, usedBy: studentEmail });
+  broadcastQrEvent({ type: "requests-updated" });
 
   try {
     await setDoc(doc(firestore, "joinRequests", request.id), request);
@@ -199,18 +242,35 @@ export function subscribeToClassJoinRequests(
   classId: string,
   callback: (requests: JoinRequest[]) => void
 ): () => void {
-  const emitLocal = () => {
-    const all = Object.values(readLocalMap<JoinRequest>(REQUESTS_KEY)).filter(
+  const getLocalPending = () =>
+    Object.values(readLocalMap<JoinRequest>(REQUESTS_KEY)).filter(
       (r) => r.classId === classId && r.status === "pending"
     );
-    callback(all.sort((a, b) => b.createdAt - a.createdAt));
+
+  const emitMerged = (remote: JoinRequest[] = []) => {
+    const mergedMap = new Map<string, JoinRequest>();
+    getLocalPending().forEach((r) => mergedMap.set(r.id, r));
+    remote.forEach((r) => {
+      if (r.status === "pending") mergedMap.set(r.id, r);
+    });
+    callback(Array.from(mergedMap.values()).sort((a, b) => b.createdAt - a.createdAt));
   };
-  emitLocal();
+  emitMerged();
 
   const onStorage = (e: StorageEvent) => {
-    if (e.key === REQUESTS_KEY) emitLocal();
+    if (e.key === REQUESTS_KEY) emitMerged();
   };
   window.addEventListener("storage", onStorage);
+
+  let ch: BroadcastChannel | null = null;
+  try {
+    ch = new BroadcastChannel(QR_CHANNEL_NAME);
+    ch.onmessage = (e) => {
+      if (e.data?.type === "requests-updated") emitMerged();
+    };
+  } catch {
+    // Ignore
+  }
 
   let unsubFirestore = () => {};
   try {
@@ -219,19 +279,27 @@ export function subscribeToClassJoinRequests(
       where("classId", "==", classId),
       where("status", "==", "pending")
     );
-    unsubFirestore = onSnapshot(q, (snapshot) => {
-      const remote = snapshot.docs.map((d) => d.data() as JoinRequest);
-      callback(remote.sort((a, b) => b.createdAt - a.createdAt));
-    });
+    unsubFirestore = onSnapshot(
+      q,
+      (snapshot) => {
+        const remote = snapshot.docs.map((d) => d.data() as JoinRequest);
+        emitMerged(remote);
+      },
+      () => {
+        // Ignore Firestore permission/network errors; localStorage listener remains active
+      }
+    );
   } catch {
     // Ignore
   }
 
   return () => {
     window.removeEventListener("storage", onStorage);
+    ch?.close();
     unsubFirestore();
   };
 }
+
 
 export async function updateJoinRequestStatus(
   requestId: string,
@@ -247,4 +315,315 @@ export async function updateJoinRequestStatus(
   } catch {
     // Ignore
   }
+}
+
+export function subscribeToStudentJoinRequests(
+  studentEmail: string,
+  callback: (requests: JoinRequest[]) => void
+): () => void {
+  const normalized = studentEmail.trim().toLowerCase();
+  const emitLocal = () => {
+    const all = Object.values(readLocalMap<JoinRequest>(REQUESTS_KEY)).filter(
+      (r) => r.studentEmail === normalized
+    );
+    callback(all.sort((a, b) => b.createdAt - a.createdAt));
+  };
+  emitLocal();
+
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === REQUESTS_KEY) emitLocal();
+  };
+  window.addEventListener("storage", onStorage);
+
+  let ch: BroadcastChannel | null = null;
+  try {
+    ch = new BroadcastChannel(QR_CHANNEL_NAME);
+    ch.onmessage = (e) => {
+      if (e.data?.type === "requests-updated") emitLocal();
+    };
+  } catch {
+    // Ignore
+  }
+
+  let unsubFirestore = () => {};
+  try {
+    const q = query(
+      collection(firestore, "joinRequests"),
+      where("studentEmail", "==", normalized)
+    );
+    unsubFirestore = onSnapshot(
+      q,
+      (snapshot) => {
+        const remote = snapshot.docs.map((d) => d.data() as JoinRequest);
+        callback(remote.sort((a, b) => b.createdAt - a.createdAt));
+      },
+      () => {
+        // Ignore Firestore permission/network errors
+      }
+    );
+  } catch {
+    // Ignore
+  }
+
+  return () => {
+    window.removeEventListener("storage", onStorage);
+    ch?.close();
+    unsubFirestore();
+  };
+}
+
+// ========== ATTENDANCE QR SYSTEM ==========
+
+export interface AttendanceQrToken {
+  token: string;
+  classId: string;
+  className: string;
+  date: string;
+  lectureNumber: number;
+  subjectId?: string;
+  subjectName?: string;
+  createdAt: number;
+  expiresAt: number;
+  used: boolean;
+  usedBy?: string;
+}
+
+export interface AttendanceScan {
+  id: string;
+  classId: string;
+  date: string;
+  lectureNumber: number;
+  subjectId?: string;
+  studentName: string;
+  studentEmail: string;
+  createdAt: number;
+}
+
+export function createAttendanceQrToken(params: {
+  classId: string;
+  className: string;
+  date: string;
+  lectureNumber: number;
+  subjectId?: string;
+  subjectName?: string;
+}): AttendanceQrToken {
+  const now = Date.now();
+  const entry: AttendanceQrToken = {
+    token: crypto.randomUUID(),
+    classId: params.classId,
+    className: params.className,
+    date: params.date,
+    lectureNumber: params.lectureNumber,
+    ...(params.subjectId ? { subjectId: params.subjectId } : {}),
+    ...(params.subjectName ? { subjectName: params.subjectName } : {}),
+    createdAt: now,
+    expiresAt: now + QR_EXPIRY_SECONDS * 1000,
+    used: false,
+  };
+
+  const local = readLocalMap<AttendanceQrToken>(ATT_TOKENS_KEY);
+  local[entry.token] = entry;
+  writeLocalMap(ATT_TOKENS_KEY, local);
+
+  void setDoc(doc(firestore, "qrAttendanceTokens", entry.token), entry).catch(() => {});
+  return entry;
+}
+
+export function invalidateAttendanceQrToken(token: string): void {
+  const local = readLocalMap<AttendanceQrToken>(ATT_TOKENS_KEY);
+  if (local[token]) {
+    local[token] = { ...local[token], used: true };
+    writeLocalMap(ATT_TOKENS_KEY, local);
+  }
+  void updateDoc(doc(firestore, "qrAttendanceTokens", token), { used: true }).catch(() => {});
+}
+
+export function subscribeToAttendanceQrToken(
+  token: string,
+  onUsed: (usedBy?: string) => void
+): () => void {
+  const onStorage = (e: StorageEvent) => {
+    if (e.key !== ATT_TOKENS_KEY) return;
+    const map = readLocalMap<AttendanceQrToken>(ATT_TOKENS_KEY);
+    if (map[token]?.used) onUsed(map[token].usedBy);
+  };
+  window.addEventListener("storage", onStorage);
+
+  let ch: BroadcastChannel | null = null;
+  try {
+    ch = new BroadcastChannel(QR_CHANNEL_NAME);
+    ch.onmessage = (e) => {
+      if (e.data?.type === "att-token-used" && e.data?.token === token) {
+        onUsed(e.data.usedBy);
+      }
+    };
+  } catch {
+    // Ignore
+  }
+
+  let unsubFirestore = () => {};
+  try {
+    unsubFirestore = onSnapshot(
+      doc(firestore, "qrAttendanceTokens", token),
+      (snap) => {
+        const data = snap.data() as AttendanceQrToken | undefined;
+        if (data?.used) onUsed(data.usedBy);
+      },
+      () => {}
+    );
+  } catch {
+    // Ignore
+  }
+
+  return () => {
+    window.removeEventListener("storage", onStorage);
+    ch?.close();
+    unsubFirestore();
+  };
+}
+
+export async function consumeAttendanceQr(params: {
+  classId: string;
+  token: string;
+  studentName: string;
+  studentEmail: string;
+}): Promise<AttendanceScan> {
+  const { classId, token, studentName, studentEmail } = params;
+  const now = Date.now();
+  let meta: Pick<AttendanceQrToken, "date" | "lectureNumber" | "subjectId"> = {
+    date: new Date().toISOString().split("T")[0],
+    lectureNumber: 1,
+  };
+
+  let usedFirestore = false;
+  let firestoreDenied = false;
+  try {
+    const tokenRef = doc(firestore, "qrAttendanceTokens", token);
+    const snap = await getDoc(tokenRef);
+    if (snap.exists()) {
+      usedFirestore = true;
+      await runTransaction(firestore, async (tx) => {
+        const currentSnap = await tx.get(tokenRef);
+        const data = currentSnap.data() as AttendanceQrToken | undefined;
+        if (!data || data.classId !== classId) {
+          throw new Error("Invalid attendance QR code for this class.");
+        }
+        if (data.used) {
+          throw new Error("This QR code has already been used. Scan the new QR code.");
+        }
+        if (now > data.expiresAt) {
+          throw new Error("This QR code has expired (40s limit). Scan the new QR code.");
+        }
+        meta = { date: data.date, lectureNumber: data.lectureNumber, subjectId: data.subjectId };
+        tx.update(tokenRef, { used: true, usedBy: studentEmail });
+      });
+    }
+  } catch (err) {
+    if (usedFirestore) throw err;
+    if (err && typeof err === "object" && "code" in err && (err as { code?: string }).code === "permission-denied") {
+      firestoreDenied = true;
+    }
+  }
+
+  if (!usedFirestore) {
+    const localTokens = readLocalMap<AttendanceQrToken>(ATT_TOKENS_KEY);
+    const data = localTokens[token];
+    if (!data || data.classId !== classId) {
+      throw new Error(
+        firestoreDenied
+          ? "Firestore permission denied. Publish firestore.rules in Firebase Console."
+          : "Invalid or expired attendance QR code."
+      );
+    }
+    if (data.used) {
+      throw new Error("This QR code has already been used. Scan the new QR code.");
+    }
+    if (now > data.expiresAt) {
+      throw new Error("This QR code has expired (40s limit). Scan the new QR code.");
+    }
+    meta = { date: data.date, lectureNumber: data.lectureNumber, subjectId: data.subjectId };
+    localTokens[token] = { ...data, used: true, usedBy: studentEmail };
+    writeLocalMap(ATT_TOKENS_KEY, localTokens);
+  }
+
+  const scan: AttendanceScan = {
+    id: crypto.randomUUID(),
+    classId,
+    date: meta.date,
+    lectureNumber: meta.lectureNumber,
+    ...(meta.subjectId ? { subjectId: meta.subjectId } : {}),
+    studentName: studentName.trim(),
+    studentEmail: studentEmail.trim().toLowerCase(),
+    createdAt: now,
+  };
+
+  const localScans = readLocalMap<AttendanceScan>(ATT_SCANS_KEY);
+  localScans[scan.id] = scan;
+  writeLocalMap(ATT_SCANS_KEY, localScans);
+  broadcastQrEvent({ type: "att-token-used", token, usedBy: studentEmail });
+  broadcastQrEvent({ type: "att-scans-updated" });
+
+  void setDoc(doc(firestore, "attendanceScans", scan.id), scan).catch(() => {});
+  return scan;
+}
+
+export function subscribeToAttendanceScans(
+  classId: string,
+  date: string,
+  lectureNumber: number,
+  callback: (scans: AttendanceScan[]) => void
+): () => void {
+  const getLocal = () =>
+    Object.values(readLocalMap<AttendanceScan>(ATT_SCANS_KEY)).filter(
+      (s) => s.classId === classId && s.date === date && s.lectureNumber === lectureNumber
+    );
+
+  const emitMerged = (remote: AttendanceScan[] = []) => {
+    const merged = new Map<string, AttendanceScan>();
+    getLocal().forEach((s) => merged.set(s.id, s));
+    remote.forEach((s) => merged.set(s.id, s));
+    callback(Array.from(merged.values()).sort((a, b) => b.createdAt - a.createdAt));
+  };
+  emitMerged();
+
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === ATT_SCANS_KEY) emitMerged();
+  };
+  window.addEventListener("storage", onStorage);
+
+  let ch: BroadcastChannel | null = null;
+  try {
+    ch = new BroadcastChannel(QR_CHANNEL_NAME);
+    ch.onmessage = (e) => {
+      if (e.data?.type === "att-scans-updated") emitMerged();
+    };
+  } catch {
+    // Ignore
+  }
+
+  let unsubFirestore = () => {};
+  try {
+    const q = query(
+      collection(firestore, "attendanceScans"),
+      where("classId", "==", classId),
+      where("date", "==", date),
+      where("lectureNumber", "==", lectureNumber)
+    );
+    unsubFirestore = onSnapshot(
+      q,
+      (snapshot) => {
+        const remote = snapshot.docs.map((d) => d.data() as AttendanceScan);
+        emitMerged(remote);
+      },
+      () => {}
+    );
+  } catch {
+    // Ignore
+  }
+
+  return () => {
+    window.removeEventListener("storage", onStorage);
+    ch?.close();
+    unsubFirestore();
+  };
 }
