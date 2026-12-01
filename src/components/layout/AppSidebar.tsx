@@ -1,240 +1,252 @@
 import { useEffect, useState } from "react";
-import { Building2, BookOpen, ChevronRight, Home, Settings, FolderOpen } from "lucide-react";
-import { NavLink, useLocation, useParams } from "react-router-dom";
+import { Home, FolderOpen, Settings, Bell, Sun, Moon, Building2, BookOpen } from "lucide-react";
+import { NavLink, Link, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarMenuSub,
-  SidebarMenuSubItem,
-  SidebarMenuSubButton,
-  useSidebar,
-} from "@/components/ui/sidebar";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { getAllInstitutes, getClassesByInstitute, Institute, Class } from "@/lib/db";
 import { subscribeToDataChanges } from "@/lib/dataEvents";
 
-export function AppSidebar() {
-  const { state, setOpenMobile, isMobile } = useSidebar();
-  const collapsed = state === "collapsed";
+interface AppSidebarProps {
+  isDark: boolean;
+  onToggleTheme: () => void;
+  onNavigate?: () => void;
+  mobile?: boolean;
+}
 
-  const handleNavClick = () => {
-    if (isMobile) {
-      setOpenMobile(false);
-    }
-  };
+export function AppSidebar({ isDark, onToggleTheme, onNavigate, mobile = false }: AppSidebarProps) {
   const location = useLocation();
-  const { instituteId, classId } = useParams();
-
   const [institutes, setInstitutes] = useState<Institute[]>([]);
   const [classesMap, setClassesMap] = useState<Record<string, Class[]>>({});
-  const [openInstitutes, setOpenInstitutes] = useState<string[]>([]);
 
   useEffect(() => {
     loadData();
-    
-    // Subscribe to data changes
     const unsubscribe = subscribeToDataChanges((event) => {
-      if (event.type === 'institute' || event.type === 'class') {
+      if (event.type === "institute" || event.type === "class") {
         loadData();
       }
     });
-    
     return unsubscribe;
   }, []);
-
-  useEffect(() => {
-    // Auto-expand the institute containing the current class
-    if (instituteId && !openInstitutes.includes(instituteId)) {
-      setOpenInstitutes((prev) => [...prev, instituteId]);
-    }
-  }, [instituteId]);
 
   async function loadData() {
     const allInstitutes = await getAllInstitutes();
     setInstitutes(allInstitutes);
-
     const classMap: Record<string, Class[]> = {};
     for (const inst of allInstitutes) {
-      const classes = await getClassesByInstitute(inst.id);
-      classMap[inst.id] = classes;
+      classMap[inst.id] = await getClassesByInstitute(inst.id);
     }
     setClassesMap(classMap);
   }
 
-  const toggleInstitute = (id: string) => {
-    setOpenInstitutes((prev) =>
-      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
+  const navItems = [
+    { to: "/", label: "Institutes", icon: Home, active: location.pathname === "/" },
+    { to: "/files", label: "Files", icon: FolderOpen, active: location.pathname === "/files" },
+    { to: "/reminders", label: "Reminders", icon: Bell, active: location.pathname === "/reminders" },
+    { to: "/settings", label: "Settings", icon: Settings, active: location.pathname === "/settings" },
+  ];
+
+  if (mobile) {
+    return (
+      <div className="flex h-full flex-col justify-between bg-sidebar text-sidebar-foreground p-4">
+        <div className="space-y-6">
+          <Link to="/" onClick={onNavigate} className="flex items-center gap-3 px-2">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground font-extrabold text-base shadow-[0_0_20px_hsl(var(--primary)/0.35)]">
+              L
+            </div>
+            <div>
+              <p className="text-sm font-bold tracking-tight text-sidebar-foreground">Lucid Gleam</p>
+              <p className="text-[11px] text-sidebar-foreground/60">Teacher&apos;s Desk</p>
+            </div>
+          </Link>
+
+          <nav className="space-y-1.5">
+            {navItems.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                onClick={onNavigate}
+                className={cn(
+                  "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all",
+                  item.active
+                    ? "bg-primary text-primary-foreground font-semibold shadow-[0_0_20px_hsl(var(--primary)/0.35)]"
+                    : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+                )}
+              >
+                <item.icon className="h-4 w-4" />
+                <span>{item.label}</span>
+              </NavLink>
+            ))}
+          </nav>
+
+          {institutes.length > 0 && (
+            <div className="space-y-2 pt-2 border-t border-sidebar-border">
+              <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-sidebar-foreground/50">
+                Institutes
+              </p>
+              <div className="space-y-1">
+                {institutes.map((inst) => (
+                  <div key={inst.id} className="space-y-0.5">
+                    <NavLink
+                      to={`/institute/${inst.id}`}
+                      onClick={onNavigate}
+                      className="flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-xs text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+                    >
+                      <Building2 className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">{inst.name}</span>
+                    </NavLink>
+                    {classesMap[inst.id]?.map((cls) => (
+                      <NavLink
+                        key={cls.id}
+                        to={`/institute/${inst.id}/class/${cls.id}`}
+                        onClick={onNavigate}
+                        className="flex items-center gap-2 rounded-lg pl-8 pr-3 py-1 text-xs text-sidebar-foreground/60 hover:text-primary"
+                      >
+                        <BookOpen className="h-3 w-3 shrink-0" />
+                        <span className="truncate">{cls.name}</span>
+                      </NavLink>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between border-t border-sidebar-border pt-4 px-2">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-bold">
+              SA
+            </div>
+            <span className="text-xs font-medium text-sidebar-foreground/80">Shaheer Ahmed</span>
+          </div>
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            className="p-2 rounded-lg text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-colors"
+            aria-label="Toggle theme"
+          >
+            {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
+        </div>
+      </div>
     );
-  };
-
-  const isActiveInstitute = (id: string) => {
-    return location.pathname.includes(`/institute/${id}`);
-  };
-
-  const isActiveClass = (id: string) => {
-    return location.pathname.includes(`/class/${id}`);
-  };
-
-  // No longer needed - using event subscription instead
+  }
 
   return (
-    <Sidebar collapsible="icon" variant="floating" className="border border-border/30 bg-sidebar/70 backdrop-blur-xl rounded-2xl shadow-xl">
-      <SidebarContent className="pt-4">
-        <SidebarGroup>
-          <SidebarGroupLabel className="text-xs font-semibold uppercase tracking-wider text-muted-foreground/70 px-3">
-            Navigation
-          </SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  asChild
-                  isActive={location.pathname === "/"}
-                  tooltip="Home"
-                  className={cn(
-                    "rounded-lg transition-all duration-200",
-                    collapsed
-                      ? "mx-auto !bg-transparent hover:!bg-transparent hover:text-primary data-[active=true]:text-primary"
-                      : "mx-2 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[active=true]:bg-primary/15 data-[active=true]:text-primary data-[active=true]:font-medium",
-                  )}
-                >
-                  <NavLink to="/" onClick={handleNavClick} className="group-data-[collapsible=icon]:justify-center">
-                    <Home className="h-4 w-4 shrink-0" />
-                    <span>Home</span>
-                  </NavLink>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  asChild
-                  isActive={location.pathname === "/files"}
-                  tooltip="Files"
-                  className={cn(
-                    "rounded-lg transition-all duration-200",
-                    collapsed
-                      ? "mx-auto !bg-transparent hover:!bg-transparent hover:text-primary data-[active=true]:text-primary"
-                      : "mx-2 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[active=true]:bg-primary/15 data-[active=true]:text-primary data-[active=true]:font-medium",
-                  )}
-                >
-                  <NavLink to="/files" onClick={handleNavClick} className="group-data-[collapsible=icon]:justify-center">
-                    <FolderOpen className="h-4 w-4 shrink-0" />
-                    <span>Files</span>
-                  </NavLink>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  asChild
-                  isActive={location.pathname === "/settings"}
-                  tooltip="Settings"
-                  className={cn(
-                    "rounded-lg transition-all duration-200",
-                    collapsed
-                      ? "mx-auto !bg-transparent hover:!bg-transparent hover:text-primary data-[active=true]:text-primary"
-                      : "mx-2 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[active=true]:bg-primary/15 data-[active=true]:text-primary data-[active=true]:font-medium",
-                  )}
-                >
-                  <NavLink to="/settings" onClick={handleNavClick} className="group-data-[collapsible=icon]:justify-center">
-                    <Settings className="h-4 w-4 shrink-0" />
-                    <span>Settings</span>
-                  </NavLink>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+    <aside className="hidden md:flex w-[68px] shrink-0 flex-col items-center justify-between py-4 bg-sidebar text-sidebar-foreground border-r border-sidebar-border sticky top-0 h-screen z-40">
+      <div className="flex flex-col items-center gap-6">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Link
+              to="/"
+              className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground font-extrabold text-lg shadow-[0_0_24px_hsl(var(--primary)/0.4)] hover:scale-105 transition-transform"
+              aria-label="Lucid Gleam Home"
+            >
+              L
+            </Link>
+          </TooltipTrigger>
+          <TooltipContent side="right">Lucid Gleam — Teacher&apos;s Desk</TooltipContent>
+        </Tooltip>
 
-        <SidebarGroup className="mt-4">
-          <SidebarGroupLabel className="text-xs font-semibold uppercase tracking-wider text-muted-foreground/70 px-3">
-            Institutes
-          </SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {institutes.map((institute) => (
-                <Collapsible
-                  key={institute.id}
-                  open={openInstitutes.includes(institute.id)}
-                  onOpenChange={() => toggleInstitute(institute.id)}
+        <nav className="flex flex-col items-center gap-2.5">
+          {navItems.map((item) => (
+            <Tooltip key={item.to}>
+              <TooltipTrigger asChild>
+                <NavLink
+                  to={item.to}
+                  aria-label={item.label}
+                  className={cn(
+                    "flex h-10 w-10 items-center justify-center rounded-xl transition-all duration-150",
+                    item.active
+                      ? "bg-primary text-primary-foreground shadow-[0_0_24px_hsl(var(--primary)/0.45)]"
+                      : "text-sidebar-foreground/55 hover:text-sidebar-foreground hover:bg-sidebar-accent"
+                  )}
                 >
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      asChild
-                      isActive={isActiveInstitute(institute.id) && !classId}
-                      tooltip={institute.name}
+                  <item.icon className="h-[18px] w-[18px]" />
+                </NavLink>
+              </TooltipTrigger>
+              <TooltipContent side="right">{item.label}</TooltipContent>
+            </Tooltip>
+          ))}
+
+          {institutes.length > 0 && (
+            <Popover>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="Quick switch institute"
                       className={cn(
-                        "rounded-lg transition-all duration-200",
-                        collapsed
-                          ? "mx-auto !bg-transparent hover:!bg-transparent hover:text-primary data-[active=true]:text-primary"
-                          : "mx-2 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[active=true]:bg-primary/15 data-[active=true]:text-primary data-[active=true]:font-medium",
+                        "flex h-10 w-10 items-center justify-center rounded-xl transition-all duration-150",
+                        location.pathname.includes("/institute/")
+                          ? "bg-primary text-primary-foreground shadow-[0_0_24px_hsl(var(--primary)/0.45)]"
+                          : "text-sidebar-foreground/55 hover:text-sidebar-foreground hover:bg-sidebar-accent"
                       )}
                     >
-                      <NavLink to={`/institute/${institute.id}`} onClick={handleNavClick} className="group-data-[collapsible=icon]:justify-center">
-                        <Building2 className="h-4 w-4 shrink-0" />
-                        <span className="truncate">{institute.name}</span>
-                      </NavLink>
-                    </SidebarMenuButton>
-                    {classesMap[institute.id]?.length > 0 && (
-                      <CollapsibleTrigger asChild>
-                        <button
-                          className={cn(
-                            "absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-md hover:bg-accent transition-colors",
-                            collapsed && "hidden"
-                          )}
+                      <Building2 className="h-[18px] w-[18px]" />
+                    </button>
+                  </PopoverTrigger>
+                </TooltipTrigger>
+                <TooltipContent side="right">Quick Switch</TooltipContent>
+              </Tooltip>
+              <PopoverContent side="right" align="start" className="w-64 p-2">
+                <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                  Institutes &amp; Classes
+                </p>
+                <div className="mt-1 space-y-1 max-h-72 overflow-y-auto">
+                  {institutes.map((inst) => (
+                    <div key={inst.id} className="space-y-0.5">
+                      <Link
+                        to={`/institute/${inst.id}`}
+                        className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-semibold hover:bg-muted transition-colors"
+                      >
+                        <Building2 className="h-3.5 w-3.5 text-muted-foreground" />
+                        <span className="truncate">{inst.name}</span>
+                      </Link>
+                      {classesMap[inst.id]?.map((cls) => (
+                        <Link
+                          key={cls.id}
+                          to={`/institute/${inst.id}/class/${cls.id}`}
+                          className="flex items-center gap-2 rounded-lg pl-7 pr-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
                         >
-                          <ChevronRight
-                            className={cn(
-                              "h-3.5 w-3.5 text-muted-foreground transition-transform duration-200",
-                              openInstitutes.includes(institute.id) && "rotate-90"
-                            )}
-                          />
-                        </button>
-                      </CollapsibleTrigger>
-                    )}
-                  </SidebarMenuItem>
-                  <CollapsibleContent className="animate-accordion-down">
-                    <SidebarMenuSub className="ml-4 border-l-2 border-border/50 pl-2">
-                      {classesMap[institute.id]?.map((cls) => (
-                        <SidebarMenuSubItem key={cls.id}>
-                          <SidebarMenuSubButton
-                            asChild
-                            isActive={isActiveClass(cls.id)}
-                            className="rounded-md transition-all duration-200 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[active=true]:bg-primary/15 data-[active=true]:text-primary data-[active=true]:font-medium"
-                          >
-                            <NavLink to={`/institute/${institute.id}/class/${cls.id}`} onClick={handleNavClick}>
-                              <BookOpen className="h-3.5 w-3.5" />
-                              <span className="truncate">{cls.name}</span>
-                            </NavLink>
-                          </SidebarMenuSubButton>
-                        </SidebarMenuSubItem>
+                          <BookOpen className="h-3 w-3" />
+                          <span className="truncate">{cls.name}</span>
+                        </Link>
                       ))}
-                    </SidebarMenuSub>
-                  </CollapsibleContent>
-                </Collapsible>
-              ))}
-              {institutes.length === 0 && !collapsed && (
-                <SidebarMenuItem>
-                  <div className="flex flex-col items-center justify-center py-8 px-4 text-center">
-                    <Building2 className="h-8 w-8 text-muted-foreground/50 mb-2" />
-                    <p className="text-sm text-muted-foreground">No institutes yet</p>
-                    <p className="text-xs text-muted-foreground/70 mt-1">Add your first institute to get started</p>
-                  </div>
-                </SidebarMenuItem>
-              )}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-      </SidebarContent>
-    </Sidebar>
+                    </div>
+                  ))}
+                </div>
+              </PopoverContent>
+            </Popover>
+          )}
+        </nav>
+      </div>
+
+      <div className="flex flex-col items-center gap-3">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-foreground text-[11px] font-bold select-none">
+              SA
+            </div>
+          </TooltipTrigger>
+          <TooltipContent side="right">Shaheer Ahmed</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              aria-label="Toggle theme"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent transition-colors"
+            >
+              {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="right">{isDark ? "Light mode" : "Dark mode"}</TooltipContent>
+        </Tooltip>
+      </div>
+    </aside>
   );
 }

@@ -28,10 +28,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Plus, Pencil, Trash2, FileText, Presentation, FlaskConical, FolderKanban, MoreHorizontal, Paperclip, Eye, Calculator, Users } from "lucide-react";
+import { Plus, Pencil, Trash2, FileText, Presentation, FlaskConical, FolderKanban, MoreHorizontal, Paperclip, Eye, Calculator, Users, Microscope } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { getTasksByClass, addTask, updateTask, deleteTask, getFilesByTask, getGradesByTask, Task } from "@/lib/db";
+import { MAX_TOTAL_MARKS, getNonTaskMarksSheetTotal } from "@/lib/marksBudget";
 import { TaskDetail } from "./TaskDetail";
 import { Badge } from "@/components/ui/badge";
 
@@ -40,6 +41,7 @@ const taskTypes = [
   { value: "quiz", label: "Quiz", icon: FlaskConical },
   { value: "presentation", label: "Presentation", icon: Presentation },
   { value: "project", label: "Project", icon: FolderKanban },
+  { value: "lab_assessment", label: "Lab Assessment", icon: Microscope },
   { value: "other", label: "Other", icon: MoreHorizontal },
 ] as const;
 
@@ -48,6 +50,7 @@ const taskTypeColors: Record<string, string> = {
   quiz: "bg-chart-2/20 text-accent-foreground border-chart-2/30",
   presentation: "bg-chart-3/20 text-accent-foreground border-chart-3/30",
   project: "bg-chart-4/20 text-accent-foreground border-chart-4/30",
+  lab_assessment: "bg-primary/20 text-foreground border-primary/40",
   other: "bg-muted text-muted-foreground border-border",
 };
 
@@ -71,6 +74,7 @@ export function ClassTasks({ classId, onDataChange }: ClassTasksProps) {
   const [formData, setFormData] = useState({
     title: "",
     type: "assignment" as Task["type"],
+    customTypeLabel: "",
     description: "",
     maxScore: "100",
     dueDate: "",
@@ -113,12 +117,33 @@ export function ClassTasks({ classId, onDataChange }: ClassTasksProps) {
       return;
     }
 
+    if (formData.includeInMarksSheet) {
+      const nonTaskMarks = getNonTaskMarksSheetTotal(classId);
+      const otherIncludedTasks = tasks
+        .filter((t) => t.includeInMarksSheet && t.id !== editingTask?.id)
+        .reduce((sum, t) => sum + t.maxScore, 0);
+      const remaining = Math.max(0, MAX_TOTAL_MARKS - nonTaskMarks - otherIncludedTasks);
+      if (nonTaskMarks + otherIncludedTasks + maxScore > MAX_TOTAL_MARKS) {
+        toast.error(
+          `Exceeds ${MAX_TOTAL_MARKS}-mark limit (remaining: ${remaining}). Reduce Max Score or turn off 'Include in Marks Sheet'.`
+        );
+        return;
+      }
+    }
+
+    const customTypeLabel = formData.type === "other" ? formData.customTypeLabel.trim().slice(0, 50) : undefined;
+    if (formData.type === "other" && !customTypeLabel) {
+      toast.error("Please describe the custom task type (max 50 characters)");
+      return;
+    }
+
     try {
       if (editingTask) {
         await updateTask({
           ...editingTask,
           title: formData.title,
           type: formData.type,
+          customTypeLabel,
           description: formData.description,
           maxScore,
           dueDate: formData.dueDate ? new Date(formData.dueDate) : undefined,
@@ -130,6 +155,7 @@ export function ClassTasks({ classId, onDataChange }: ClassTasksProps) {
           classId,
           title: formData.title,
           type: formData.type,
+          customTypeLabel,
           description: formData.description,
           maxScore,
           dueDate: formData.dueDate ? new Date(formData.dueDate) : undefined,
@@ -142,6 +168,7 @@ export function ClassTasks({ classId, onDataChange }: ClassTasksProps) {
       setFormData({
         title: "",
         type: "assignment",
+        customTypeLabel: "",
         description: "",
         maxScore: "100",
         dueDate: "",
@@ -159,6 +186,7 @@ export function ClassTasks({ classId, onDataChange }: ClassTasksProps) {
     setFormData({
       title: task.title,
       type: task.type,
+      customTypeLabel: task.customTypeLabel || "",
       description: task.description || "",
       maxScore: task.maxScore.toString(),
       dueDate: task.dueDate ? new Date(task.dueDate).toISOString().split("T")[0] : "",
@@ -225,7 +253,7 @@ export function ClassTasks({ classId, onDataChange }: ClassTasksProps) {
           setIsDialogOpen(open);
           if (!open) {
             setEditingTask(null);
-            setFormData({ title: "", type: "assignment", description: "", maxScore: "100", dueDate: "", includeInMarksSheet: true });
+            setFormData({ title: "", type: "assignment", customTypeLabel: "", description: "", maxScore: "100", dueDate: "", includeInMarksSheet: true });
           }
         }}>
           <DialogTrigger asChild>
@@ -245,7 +273,7 @@ export function ClassTasks({ classId, onDataChange }: ClassTasksProps) {
               </div>
               <div className="space-y-2">
                 <Label htmlFor="type">Type</Label>
-                <Select value={formData.type} onValueChange={(value: Task["type"]) => setFormData((prev) => ({ ...prev, type: value }))}>
+                <Select value={formData.type} onValueChange={(value: Task["type"]) => setFormData((prev) => ({ ...prev, type: value, customTypeLabel: value === "other" ? prev.customTypeLabel : "" }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {taskTypes.map((type) => (
@@ -256,6 +284,23 @@ export function ClassTasks({ classId, onDataChange }: ClassTasksProps) {
                   </SelectContent>
                 </Select>
               </div>
+              {formData.type === "other" && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="customTypeLabel">Specify Type *</Label>
+                    <span className="text-[11px] font-mono text-muted-foreground tabular-nums">
+                      {formData.customTypeLabel.length}/50
+                    </span>
+                  </div>
+                  <Input
+                    id="customTypeLabel"
+                    maxLength={50}
+                    value={formData.customTypeLabel}
+                    onChange={(e) => setFormData((prev) => ({ ...prev, customTypeLabel: e.target.value.slice(0, 50) }))}
+                    placeholder="e.g., Viva, Workshop, Field Report"
+                  />
+                </div>
+              )}
               <div className="space-y-2">
                 <Label htmlFor="maxScore">Max Score *</Label>
                 <Input id="maxScore" type="number" min="1" value={formData.maxScore} onChange={(e) => setFormData((prev) => ({ ...prev, maxScore: e.target.value }))} placeholder="e.g., 100" />
@@ -272,8 +317,15 @@ export function ClassTasks({ classId, onDataChange }: ClassTasksProps) {
                   </Label>
                   <p className="text-xs text-muted-foreground">
                     {formData.includeInMarksSheet 
-                      ? "This task's grades will count toward the marks sheet" 
-                      : "Practice/extra task - grades won't affect marks sheet"}
+                      ? `Counts toward 100-mark budget (Remaining: ${Math.max(
+                          0,
+                          MAX_TOTAL_MARKS -
+                            getNonTaskMarksSheetTotal(classId) -
+                            tasks
+                              .filter((t) => t.includeInMarksSheet && t.id !== editingTask?.id)
+                              .reduce((sum, t) => sum + t.maxScore, 0)
+                        )} marks)`
+                      : "Practice/extra task - excluded from 100-mark limit"}
                   </p>
                 </div>
                 <Switch 
@@ -313,7 +365,11 @@ export function ClassTasks({ classId, onDataChange }: ClassTasksProps) {
                       <TypeIcon className="h-6 w-6" />
                       <div>
                         <h3 className="font-semibold text-foreground">{task.title}</h3>
-                        <p className="text-sm capitalize text-muted-foreground">{task.type}</p>
+                        <p className="text-sm text-muted-foreground">
+                          {task.type === "other" && task.customTypeLabel
+                            ? `Other · ${task.customTypeLabel}`
+                            : taskTypes.find((t) => t.value === task.type)?.label || task.type}
+                        </p>
                       </div>
                     </div>
                     <span className="rounded-full bg-background px-3 py-1 text-sm font-medium text-foreground">{task.maxScore} pts</span>

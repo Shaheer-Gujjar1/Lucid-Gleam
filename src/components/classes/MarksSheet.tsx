@@ -13,6 +13,7 @@ import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Plus, Settings, Trash2, Save, Calculator, FileSpreadsheet, RefreshCw, AlertCircle, Download, FileDown } from "lucide-react";
 import { toast } from "sonner";
+import { MAX_TOTAL_MARKS, MAX_ATTENDANCE_BEHAVIOUR_MARKS, MARKS_SHEET_STORAGE_KEY } from "@/lib/marksBudget";
 import {
   Student,
   Task,
@@ -36,8 +37,33 @@ interface MarksColumn {
   name: string;
   maxMarks: number;
   type: "auto" | "manual";
-  autoSource?: "attendance" | "behaviour" | "assignments" | "quizzes" | "presentations" | "projects";
+  autoSource?: "attendance" | "behaviour" | "assignments" | "quizzes" | "presentations" | "projects" | "lab_assessments" | "other";
   weight?: number; // For percentage-based calculation
+}
+
+const SESSIONAL_SOURCE_OPTIONS: ReadonlyArray<{
+  value: NonNullable<MarksColumn["autoSource"]>;
+  label: string;
+  taskType?: Task["type"];
+}> = [
+  { value: "attendance", label: "Attendance" },
+  { value: "behaviour", label: "Behaviour" },
+  { value: "assignments", label: "Assignments", taskType: "assignment" },
+  { value: "quizzes", label: "Quizzes", taskType: "quiz" },
+  { value: "presentations", label: "Presentations", taskType: "presentation" },
+  { value: "projects", label: "Projects", taskType: "project" },
+  { value: "lab_assessments", label: "Lab Assessments", taskType: "lab_assessment" },
+  { value: "other", label: "Other", taskType: "other" },
+];
+
+function getAttendanceBehaviourTotal(columns: MarksColumn[], excludeId?: string): number {
+  return columns.reduce((sum, col) => {
+    if (col.id === excludeId) return sum;
+    if (col.type === "auto" && (col.autoSource === "attendance" || col.autoSource === "behaviour")) {
+      return sum + col.maxMarks;
+    }
+    return sum;
+  }, 0);
 }
 
 interface SessionalConfig {
@@ -126,7 +152,7 @@ const BEHAVIOUR_VALUES: Record<BehaviourRating, number> = {
   poor: 1,
 };
 
-const STORAGE_KEY = "markssheet-config";
+const STORAGE_KEY = MARKS_SHEET_STORAGE_KEY;
 
 export function MarksSheet({ classId }: MarksSheetProps) {
   const [students, setStudents] = useState<Student[]>([]);
@@ -139,9 +165,9 @@ export function MarksSheet({ classId }: MarksSheetProps) {
   const [config, setConfig] = useState<MarksSheetConfig>(PRESET_TEMPLATES.semester);
   const [manualMarks, setManualMarks] = useState<Record<string, Record<string, number>>>({});
   const [showConfigDialog, setShowConfigDialog] = useState(false);
-  const [newColumnName, setNewColumnName] = useState("");
+  const [newColumnName, setNewColumnName] = useState("Assignments");
   const [newColumnMax, setNewColumnMax] = useState(10);
-  const [newColumnType, setNewColumnType] = useState<"auto" | "manual">("manual");
+  const [newColumnType, setNewColumnType] = useState<"auto" | "manual">("auto");
   const [newColumnSource, setNewColumnSource] = useState<MarksColumn["autoSource"]>("assignments");
 
   useEffect(() => {
@@ -209,68 +235,23 @@ export function MarksSheet({ classId }: MarksSheetProps) {
         const avg = total / studentBehaviour.length;
         return Math.round((avg / 5) * column.maxMarks * 10) / 10;
       }
-      case "assignments": {
-        const assignmentTasks = tasks.filter(t => t.type === "assignment" && t.includeInMarksSheet);
-        if (assignmentTasks.length === 0) return 0;
-        const studentGrades = grades.filter(g => 
-          g.studentId === studentId && 
-          assignmentTasks.some(t => t.id === g.taskId)
+      default: {
+        const taskType = SESSIONAL_SOURCE_OPTIONS.find(o => o.value === column.autoSource)?.taskType;
+        if (!taskType) return 0;
+        const matchingTasks = tasks.filter(t => t.type === taskType && t.includeInMarksSheet);
+        if (matchingTasks.length === 0) return 0;
+        const studentGrades = grades.filter(g =>
+          g.studentId === studentId &&
+          matchingTasks.some(t => t.id === g.taskId)
         );
         if (studentGrades.length === 0) return 0;
-        const totalMax = assignmentTasks.reduce((sum, t) => sum + t.maxScore, 0);
+        const totalMax = matchingTasks.reduce((sum, t) => sum + t.maxScore, 0);
         const totalScore = studentGrades.reduce((sum, g) => {
-          const task = assignmentTasks.find(t => t.id === g.taskId);
+          const task = matchingTasks.find(t => t.id === g.taskId);
           return sum + (g.score / (task?.maxScore || 1)) * (task?.maxScore || 0);
         }, 0);
         return Math.round((totalScore / totalMax) * column.maxMarks * 10) / 10;
       }
-      case "quizzes": {
-        const quizTasks = tasks.filter(t => t.type === "quiz" && t.includeInMarksSheet);
-        if (quizTasks.length === 0) return 0;
-        const studentGrades = grades.filter(g => 
-          g.studentId === studentId && 
-          quizTasks.some(t => t.id === g.taskId)
-        );
-        if (studentGrades.length === 0) return 0;
-        const totalMax = quizTasks.reduce((sum, t) => sum + t.maxScore, 0);
-        const totalScore = studentGrades.reduce((sum, g) => {
-          const task = quizTasks.find(t => t.id === g.taskId);
-          return sum + (g.score / (task?.maxScore || 1)) * (task?.maxScore || 0);
-        }, 0);
-        return Math.round((totalScore / totalMax) * column.maxMarks * 10) / 10;
-      }
-      case "presentations": {
-        const presTasks = tasks.filter(t => t.type === "presentation" && t.includeInMarksSheet);
-        if (presTasks.length === 0) return 0;
-        const studentGrades = grades.filter(g => 
-          g.studentId === studentId && 
-          presTasks.some(t => t.id === g.taskId)
-        );
-        if (studentGrades.length === 0) return 0;
-        const totalMax = presTasks.reduce((sum, t) => sum + t.maxScore, 0);
-        const totalScore = studentGrades.reduce((sum, g) => {
-          const task = presTasks.find(t => t.id === g.taskId);
-          return sum + (g.score / (task?.maxScore || 1)) * (task?.maxScore || 0);
-        }, 0);
-        return Math.round((totalScore / totalMax) * column.maxMarks * 10) / 10;
-      }
-      case "projects": {
-        const projectTasks = tasks.filter(t => t.type === "project" && t.includeInMarksSheet);
-        if (projectTasks.length === 0) return 0;
-        const studentGrades = grades.filter(g => 
-          g.studentId === studentId && 
-          projectTasks.some(t => t.id === g.taskId)
-        );
-        if (projectTasks.length === 0) return 0;
-        const totalMax = projectTasks.reduce((sum, t) => sum + t.maxScore, 0);
-        const totalScore = studentGrades.reduce((sum, g) => {
-          const task = projectTasks.find(t => t.id === g.taskId);
-          return sum + (g.score / (task?.maxScore || 1)) * (task?.maxScore || 0);
-        }, 0);
-        return Math.round((totalScore / totalMax) * column.maxMarks * 10) / 10;
-      }
-      default:
-        return 0;
     }
   }, [tasks, grades, attendance, behaviour]);
 
@@ -324,6 +305,26 @@ export function MarksSheet({ classId }: MarksSheetProps) {
   // Add new column
   const addColumn = (isExam: boolean) => {
     if (!newColumnName.trim()) return;
+    if (newColumnMax <= 0) {
+      toast.error("Max marks must be greater than 0");
+      return;
+    }
+
+    const currentTotal =
+      config.sessional.columns.reduce((sum, c) => sum + c.maxMarks, 0) +
+      config.exams.reduce((sum, e) => sum + e.maxMarks, 0);
+    if (currentTotal + newColumnMax > MAX_TOTAL_MARKS) {
+      toast.error(`Total Marks Sheet cannot exceed ${MAX_TOTAL_MARKS} (remaining: ${Math.max(0, MAX_TOTAL_MARKS - currentTotal)})`);
+      return;
+    }
+
+    if (!isExam && newColumnType === "auto" && (newColumnSource === "attendance" || newColumnSource === "behaviour")) {
+      const currentTotalAB = getAttendanceBehaviourTotal(config.sessional.columns);
+      if (currentTotalAB + newColumnMax > MAX_ATTENDANCE_BEHAVIOUR_MARKS) {
+        toast.error(`Combined Attendance + Behaviour marks cannot exceed ${MAX_ATTENDANCE_BEHAVIOUR_MARKS} (remaining: ${MAX_ATTENDANCE_BEHAVIOUR_MARKS - currentTotalAB})`);
+        return;
+      }
+    }
     
     const newId = crypto.randomUUID();
     
@@ -349,9 +350,57 @@ export function MarksSheet({ classId }: MarksSheetProps) {
       }));
     }
     
-    setNewColumnName("");
+    if (isExam) setNewColumnName("");
     setNewColumnMax(10);
     toast.success("Column added");
+  };
+
+  // Update sessional column max marks (enforcing total <= 100 and Attendance + Behaviour <= 50)
+  const updateSessionalMaxMarks = (columnId: string, nextMax: number) => {
+    if (isNaN(nextMax) || nextMax < 0) return;
+    const targetCol = config.sessional.columns.find(c => c.id === columnId);
+    if (!targetCol) return;
+
+    const otherTotalAll =
+      config.sessional.columns.reduce((sum, c) => (c.id === columnId ? sum : sum + c.maxMarks), 0) +
+      config.exams.reduce((sum, e) => sum + e.maxMarks, 0);
+    if (otherTotalAll + nextMax > MAX_TOTAL_MARKS) {
+      toast.error(`Total Marks Sheet cannot exceed ${MAX_TOTAL_MARKS} (remaining: ${Math.max(0, MAX_TOTAL_MARKS - otherTotalAll)})`);
+      return;
+    }
+
+    if (targetCol.type === "auto" && (targetCol.autoSource === "attendance" || targetCol.autoSource === "behaviour")) {
+      const otherTotal = getAttendanceBehaviourTotal(config.sessional.columns, columnId);
+      if (otherTotal + nextMax > MAX_ATTENDANCE_BEHAVIOUR_MARKS) {
+        toast.error(`Combined Attendance + Behaviour marks cannot exceed ${MAX_ATTENDANCE_BEHAVIOUR_MARKS}`);
+        return;
+      }
+    }
+
+    setConfig(prev => ({
+      ...prev,
+      sessional: {
+        ...prev.sessional,
+        columns: prev.sessional.columns.map(c => c.id === columnId ? { ...c, maxMarks: nextMax } : c),
+      },
+    }));
+  };
+
+  // Update exam column max marks (enforcing total <= 100)
+  const updateExamMaxMarks = (examId: string, nextMax: number) => {
+    if (isNaN(nextMax) || nextMax < 0) return;
+    const otherTotalAll =
+      config.sessional.columns.reduce((sum, c) => sum + c.maxMarks, 0) +
+      config.exams.reduce((sum, e) => (e.id === examId ? sum : sum + e.maxMarks), 0);
+    if (otherTotalAll + nextMax > MAX_TOTAL_MARKS) {
+      toast.error(`Total Marks Sheet cannot exceed ${MAX_TOTAL_MARKS} (remaining: ${Math.max(0, MAX_TOTAL_MARKS - otherTotalAll)})`);
+      return;
+    }
+
+    setConfig(prev => ({
+      ...prev,
+      exams: prev.exams.map(e => e.id === examId ? { ...e, maxMarks: nextMax } : e),
+    }));
   };
 
   // Remove column
@@ -522,15 +571,20 @@ export function MarksSheet({ classId }: MarksSheetProps) {
                 </TabsList>
                 
                 <TabsContent value="sessional" className="space-y-4 mt-4">
-                  <div className="flex items-center gap-2 mb-4">
-                    <Switch
-                      checked={config.sessional.usePercentage}
-                      onCheckedChange={(v) => setConfig(prev => ({
-                        ...prev,
-                        sessional: { ...prev.sessional, usePercentage: v },
-                      }))}
-                    />
-                    <Label className="text-sm">Use weighted percentages</Label>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                    <div className="flex items-center gap-2">
+                      <Switch
+                        checked={config.sessional.usePercentage}
+                        onCheckedChange={(v) => setConfig(prev => ({
+                          ...prev,
+                          sessional: { ...prev.sessional, usePercentage: v },
+                        }))}
+                      />
+                      <Label className="text-sm">Use weighted percentages</Label>
+                    </div>
+                    <Badge variant="outline" className="text-xs font-mono tabular-nums">
+                      Attendance + Behaviour: {getAttendanceBehaviourTotal(config.sessional.columns)} / {MAX_ATTENDANCE_BEHAVIOUR_MARKS}
+                    </Badge>
                   </div>
                   
                   <div className="space-y-2">
@@ -543,7 +597,15 @@ export function MarksSheet({ classId }: MarksSheetProps) {
                           </Badge>
                         </div>
                         <div className="flex items-center gap-2">
-                          <span className="text-muted-foreground text-sm whitespace-nowrap">Max: {col.maxMarks}</span>
+                          <span className="text-muted-foreground text-xs whitespace-nowrap">Max:</span>
+                          <Input
+                            type="number"
+                            min={0}
+                            max={col.type === "auto" && (col.autoSource === "attendance" || col.autoSource === "behaviour") ? MAX_ATTENDANCE_BEHAVIOUR_MARKS : undefined}
+                            value={col.maxMarks}
+                            onChange={(e) => updateSessionalMaxMarks(col.id, Number(e.target.value))}
+                            className="h-8 w-20 text-xs tabular-nums"
+                          />
                           <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => removeColumn(col.id, false)}>
                             <Trash2 className="h-4 w-4 text-destructive" />
                           </Button>
@@ -556,12 +618,25 @@ export function MarksSheet({ classId }: MarksSheetProps) {
                     <h4 className="font-medium">Add New Sessional Column</h4>
                     <div className="grid grid-cols-2 gap-4">
                       <div>
-                        <Label>Name</Label>
-                        <Input
-                          value={newColumnName}
-                          onChange={(e) => setNewColumnName(e.target.value)}
-                          placeholder="Column name"
-                        />
+                        <Label>Category</Label>
+                        <Select
+                          value={newColumnSource}
+                          onValueChange={(v) => {
+                            const src = v as NonNullable<MarksColumn["autoSource"]>;
+                            const opt = SESSIONAL_SOURCE_OPTIONS.find(o => o.value === src);
+                            setNewColumnSource(src);
+                            if (opt) setNewColumnName(opt.label);
+                          }}
+                        >
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {SESSIONAL_SOURCE_OPTIONS.map(opt => (
+                              <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                       </div>
                       <div>
                         <Label>Max Marks</Label>
@@ -572,36 +647,18 @@ export function MarksSheet({ classId }: MarksSheetProps) {
                           min={1}
                         />
                       </div>
-                      <div>
-                        <Label>Type</Label>
+                      <div className="col-span-2">
+                        <Label>Calculation Mode</Label>
                         <Select value={newColumnType} onValueChange={(v) => setNewColumnType(v as "auto" | "manual")}>
                           <SelectTrigger>
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="auto">Auto-fill</SelectItem>
-                            <SelectItem value="manual">Manual</SelectItem>
+                            <SelectItem value="auto">Auto-fill from records/tasks</SelectItem>
+                            <SelectItem value="manual">Manual entry</SelectItem>
                           </SelectContent>
                         </Select>
                       </div>
-                      {newColumnType === "auto" && (
-                        <div>
-                          <Label>Source</Label>
-                          <Select value={newColumnSource} onValueChange={(v) => setNewColumnSource(v as MarksColumn["autoSource"])}>
-                            <SelectTrigger>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="attendance">Attendance</SelectItem>
-                              <SelectItem value="behaviour">Behaviour</SelectItem>
-                              <SelectItem value="assignments">Assignments</SelectItem>
-                              <SelectItem value="quizzes">Quizzes</SelectItem>
-                              <SelectItem value="presentations">Presentations</SelectItem>
-                              <SelectItem value="projects">Projects</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                      )}
                     </div>
                     <Button onClick={() => addColumn(false)} className="gap-2">
                       <Plus className="h-4 w-4" /> Add Column
@@ -613,13 +670,26 @@ export function MarksSheet({ classId }: MarksSheetProps) {
                   <div className="space-y-2">
                     {config.exams.map(exam => (
                       <div key={exam.id} className="flex items-center gap-2 p-2 rounded bg-accent/50">
-                        <span className="flex-1 font-medium">{exam.name}</span>
-                        <span className="text-muted-foreground">Max: {exam.maxMarks}</span>
-                        <Button variant="ghost" size="icon" onClick={() => removeColumn(exam.id, true)}>
+                        <span className="flex-1 font-medium text-sm">{exam.name}</span>
+                        <span className="text-muted-foreground text-xs">Max:</span>
+                        <Input
+                          type="number"
+                          min={0}
+                          max={MAX_TOTAL_MARKS}
+                          value={exam.maxMarks}
+                          onChange={(e) => updateExamMaxMarks(exam.id, Number(e.target.value))}
+                          className="h-8 w-20 text-xs tabular-nums"
+                        />
+                        <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => removeColumn(exam.id, true)}>
                           <Trash2 className="h-4 w-4 text-destructive" />
                         </Button>
                       </div>
                     ))}
+                  </div>
+                  <div className="flex justify-end">
+                    <Badge variant="outline" className="text-xs font-mono tabular-nums">
+                      Total Budget: {maxTotal} / {MAX_TOTAL_MARKS} (Remaining: {Math.max(0, MAX_TOTAL_MARKS - maxTotal)})
+                    </Badge>
                   </div>
                   
                   <div className="border-t pt-4 space-y-4">

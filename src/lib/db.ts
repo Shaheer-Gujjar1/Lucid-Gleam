@@ -45,7 +45,8 @@ export interface Task {
   id: string;
   classId: string;
   title: string;
-  type: 'assignment' | 'quiz' | 'presentation' | 'project' | 'other';
+  type: 'assignment' | 'quiz' | 'presentation' | 'project' | 'lab_assessment' | 'other';
+  customTypeLabel?: string;
   description?: string;
   maxScore: number; // Required for grading
   dueDate?: Date;
