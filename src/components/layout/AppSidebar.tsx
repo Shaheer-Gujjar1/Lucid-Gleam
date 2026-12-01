@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
-import { Home, FolderOpen, Settings, Bell, Sun, Moon, Building2, BookOpen } from "lucide-react";
+import { Home, FolderOpen, Settings, Bell, Sun, Moon, Building2, BookOpen, LogOut } from "lucide-react";
 import { NavLink, Link, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { getAllInstitutes, getClassesByInstitute, Institute, Class } from "@/lib/db";
 import { subscribeToDataChanges } from "@/lib/dataEvents";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface AppSidebarProps {
   isDark: boolean;
@@ -16,10 +19,13 @@ interface AppSidebarProps {
 
 export function AppSidebar({ isDark, onToggleTheme, onNavigate, mobile = false }: AppSidebarProps) {
   const location = useLocation();
+  const { profile, signOut } = useAuth();
   const [institutes, setInstitutes] = useState<Institute[]>([]);
   const [classesMap, setClassesMap] = useState<Record<string, Class[]>>({});
+  const isStudent = profile?.role === "student";
 
   useEffect(() => {
+    if (isStudent) return;
     loadData();
     const unsubscribe = subscribeToDataChanges((event) => {
       if (event.type === "institute" || event.type === "class") {
@@ -27,7 +33,7 @@ export function AppSidebar({ isDark, onToggleTheme, onNavigate, mobile = false }
       }
     });
     return unsubscribe;
-  }, []);
+  }, [isStudent]);
 
   async function loadData() {
     const allInstitutes = await getAllInstitutes();
@@ -39,12 +45,17 @@ export function AppSidebar({ isDark, onToggleTheme, onNavigate, mobile = false }
     setClassesMap(classMap);
   }
 
-  const navItems = [
-    { to: "/", label: "Institutes", icon: Home, active: location.pathname === "/" },
-    { to: "/files", label: "Files", icon: FolderOpen, active: location.pathname === "/files" },
-    { to: "/reminders", label: "Reminders", icon: Bell, active: location.pathname === "/reminders" },
-    { to: "/settings", label: "Settings", icon: Settings, active: location.pathname === "/settings" },
-  ];
+  const navItems = isStudent
+    ? [
+        { to: "/", label: "Portal", icon: Home, active: location.pathname === "/" },
+        { to: "/settings", label: "Settings", icon: Settings, active: location.pathname === "/settings" },
+      ]
+    : [
+        { to: "/", label: profile?.role === "admin" ? "Admin" : "Institutes", icon: Home, active: location.pathname === "/" },
+        { to: "/files", label: "Files", icon: FolderOpen, active: location.pathname === "/files" },
+        { to: "/reminders", label: "Reminders", icon: Bell, active: location.pathname === "/reminders" },
+        { to: "/settings", label: "Settings", icon: Settings, active: location.pathname === "/settings" },
+      ];
 
   if (mobile) {
     return (
@@ -114,20 +125,33 @@ export function AppSidebar({ isDark, onToggleTheme, onNavigate, mobile = false }
         </div>
 
         <div className="flex items-center justify-between border-t border-sidebar-border pt-4 px-2">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-bold">
-              SA
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-bold">
+              {profile?.initials || "MM"}
             </div>
-            <span className="text-xs font-medium text-sidebar-foreground/80">Shaheer Ahmed</span>
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-sidebar-foreground/90 truncate">{profile?.displayName}</p>
+              <p className="text-[10px] uppercase tracking-wider text-sidebar-foreground/55">{profile?.role}</p>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            className="p-2 rounded-lg text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-colors"
-            aria-label="Toggle theme"
-          >
-            {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              className="p-2 rounded-lg text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-colors"
+              aria-label="Toggle theme"
+            >
+              {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => signOut()}
+              className="p-2 rounded-lg text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-destructive transition-colors"
+              aria-label="Sign out"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -225,14 +249,61 @@ export function AppSidebar({ isDark, onToggleTheme, onNavigate, mobile = false }
       </div>
 
       <div className="flex flex-col items-center gap-3">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-foreground text-[11px] font-bold select-none">
-              SA
+        <Popover>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Open profile menu"
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-primary-foreground text-[11px] font-bold overflow-hidden ring-2 ring-transparent hover:ring-primary/50 transition-all"
+                >
+                  {profile?.photoURL ? (
+                    <img src={profile.photoURL} alt={profile.displayName} className="h-full w-full object-cover" />
+                  ) : (
+                    profile?.initials || "MM"
+                  )}
+                </button>
+              </PopoverTrigger>
+            </TooltipTrigger>
+            <TooltipContent side="right">Profile &amp; Account</TooltipContent>
+          </Tooltip>
+          <PopoverContent side="right" align="end" className="w-64 p-3 space-y-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-bold overflow-hidden">
+                {profile?.photoURL ? (
+                  <img src={profile.photoURL} alt={profile.displayName} className="h-full w-full object-cover" />
+                ) : (
+                  profile?.initials || "MM"
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-foreground truncate">{profile?.displayName}</p>
+                <p className="text-xs text-muted-foreground truncate">{profile?.email}</p>
+                <Badge variant="secondary" className="mt-1 text-[10px] uppercase tracking-wider">
+                  {profile?.role}
+                </Badge>
+              </div>
             </div>
-          </TooltipTrigger>
-          <TooltipContent side="right">Shaheer Ahmed</TooltipContent>
-        </Tooltip>
+            <div className="border-t border-border pt-2 flex flex-col gap-1">
+              <Button variant="ghost" size="sm" className="justify-start gap-2 h-8 text-xs" asChild>
+                <Link to="/settings">
+                  <Settings className="h-3.5 w-3.5" />
+                  Account &amp; Settings
+                </Link>
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => signOut()}
+                className="justify-start gap-2 h-8 text-xs text-destructive hover:text-destructive hover:bg-destructive/10"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                Sign out
+              </Button>
+            </div>
+          </PopoverContent>
+        </Popover>
         <Tooltip>
           <TooltipTrigger asChild>
             <button

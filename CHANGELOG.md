@@ -24,4 +24,14 @@
 - Removed `BulkImport` from `SettingsPage` and deleted dead files (`BulkImport.tsx`, `AssignmentReminders.tsx`, `FloatingOrbs.tsx`, `NavLink.tsx`, `App.css`, `src/integrations/supabase/`) and unused `BEHAVIOUR_VALUES` constants.
 - Rebranded application name from `Lucid Gleam` to `Mark Me` (and sidebar badge `L` to `M`) across `index.html`, `AppSidebar`, `Footer`, `InstituteList`, `RemindersPage`, `DESIGN.md`, `README.md`, and `what-is-lucid-gleam.md`.
 - Enforced an 80-character limit and code/HTML/SQL-injection validation on behaviour comments at both UI (`ClassBehaviour`) and IndexedDB (`upsertBehaviour`) boundaries (`src/lib/marksBudget.ts`).
+
+### Authentication & Role System
+- Removed `@supabase/supabase-js` and integrated Firebase Authentication (Google-only Sign-In/Sign-Up) in `src/lib/firebase.ts`, `src/lib/auth.ts`, and `src/contexts/AuthContext.tsx`.
+- Added automatic domain/email role detection: `@teacher.uol.edu.pk` → Teacher, `@student.uol.edu.pk` → Student, and allowlisted `ADMIN_EMAILS` → Admin (non-UOL/unauthorized emails are signed out immediately).
+- Added `LoginPage`, `StudentPortalPage`, `AdminPortalPage`, and role-gated routing + sign-out in `App.tsx`, `AppSidebar.tsx`, and `AppLayout.tsx`.
+- Updated `signInWithGoogleUOL` (`src/lib/auth.ts`) to delete unauthorized Firebase Auth user records immediately via `deleteUser` upon domain rejection.
+- Added a temporary `TEMP_DEV_DEMO` Demo Account selector (`teacher` / `student` / `admin`) on `LoginPage` (`src/lib/auth.ts`, `src/contexts/AuthContext.tsx`, `src/pages/LoginPage.tsx`) for development testing.
+- Removed duplicate topbar profile badge from `AppLayout` and converted the `AppSidebar` profile avatar into an interactive account popover (name, email, role, Settings link, and Sign out).
+- Replaced manual student addition in `ClassStudents` with a single-use, 40-second auto-rotating QR code enrollment system (`src/lib/qrEnrollment.ts`, `JoinClassPage`) with pending join request approval/rejection.
+- Added an in-app camera QR scanner (`html5-qrcode`) to `StudentPortalPage` so students can scan teacher QR codes directly from Student Mode.
 - Streamlined `ClassSchedule` (`src/components/classes/ClassSchedule.tsx`, `src/lib/db.ts`) with instant/debounced auto-save, `endTime > startTime` validation, duplicate subject checks, and optional per-lecture subject assignment (`LecturePeriod.subjectId`).

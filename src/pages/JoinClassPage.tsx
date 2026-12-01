@@ -1,0 +1,143 @@
+import { useState } from "react";
+import { useSearchParams, useNavigate } from "react-router-dom";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { EditorialGuidePanel } from "@/components/ui/EditorialGuidePanel";
+import { useAuth } from "@/contexts/AuthContext";
+import { consumeAndSendJoinRequest } from "@/lib/qrEnrollment";
+import { QrCode, CheckCircle2, AlertCircle, ArrowLeft, Loader2 } from "lucide-react";
+import { toast } from "sonner";
+
+export default function JoinClassPage() {
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const { profile } = useAuth();
+
+  const classId = searchParams.get("classId") || "";
+  const token = searchParams.get("token") || "";
+
+  const [rollNumber, setRollNumber] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [sentClass, setSentClass] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleJoin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profile || !classId || !token) return;
+
+    setSubmitting(true);
+    setError(null);
+    try {
+      const req = await consumeAndSendJoinRequest({
+        classId,
+        token,
+        studentName: profile.displayName,
+        studentEmail: profile.email,
+        rollNumber,
+      });
+      setSentClass(req.className);
+      toast.success("Join request sent to teacher!");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to process QR code.";
+      setError(message);
+      toast.error(message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-8">
+      <div className="flex items-start gap-3 pb-4 border-b border-border">
+        <Button variant="ghost" size="icon" onClick={() => navigate("/")} className="mt-1">
+          <ArrowLeft className="h-4 w-4" />
+        </Button>
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground mb-1">
+            QR Class Enrollment
+          </p>
+          <h1 className="text-3xl font-extrabold text-foreground tracking-tight">Join Class</h1>
+        </div>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-[1fr_300px] items-start">
+        <Card className="p-6 sm:p-8">
+          <CardContent className="p-0 max-w-md space-y-5">
+            {!classId || !token ? (
+              <div className="flex items-start gap-3 text-sm text-destructive">
+                <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
+                <p>Invalid QR link. Please scan the live QR code shown by your teacher.</p>
+              </div>
+            ) : sentClass ? (
+              <div className="space-y-4">
+                <div className="h-12 w-12 rounded-2xl bg-primary/20 text-foreground flex items-center justify-center">
+                  <CheckCircle2 className="h-6 w-6" />
+                </div>
+                <h2 className="text-xl font-bold text-foreground">Request Sent!</h2>
+                <p className="text-sm text-muted-foreground">
+                  Your request to join <span className="font-semibold text-foreground">{sentClass}</span> has been submitted. The QR code has been invalidated.
+                </p>
+                <Button onClick={() => navigate("/")} variant="outline">
+                  Back to Student Portal
+                </Button>
+              </div>
+            ) : (
+              <form onSubmit={handleJoin} className="space-y-4">
+                <div className="flex items-center gap-2">
+                  <QrCode className="h-5 w-5 text-primary" />
+                  <span className="font-semibold text-foreground">Confirm your details</span>
+                  <Badge variant="outline" className="ml-auto text-xs font-mono">Single-Use QR</Badge>
+                </div>
+
+                {error && (
+                  <div className="flex items-start gap-2.5 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+                    <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                    <span>{error}</span>
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <Label>Student Name</Label>
+                  <Input value={profile?.displayName || ""} readOnly className="bg-muted/40" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>UOL Email</Label>
+                  <Input value={profile?.email || ""} readOnly className="bg-muted/40" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="joinRoll">Roll Number (optional)</Label>
+                  <Input
+                    id="joinRoll"
+                    value={rollNumber}
+                    onChange={(e) => setRollNumber(e.target.value)}
+                    placeholder="e.g., L1F22BSCS0001"
+                  />
+                </div>
+                <Button type="submit" variant="glow" disabled={submitting} className="w-full gap-2">
+                  {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                  {submitting ? "Sending Request..." : "Send Join Request"}
+                </Button>
+              </form>
+            )}
+          </CardContent>
+        </Card>
+
+        <EditorialGuidePanel
+          eyebrow="Single-Use Security"
+          number="40s"
+          title="Dynamic QR verification."
+          description="Each QR code expires after 40 seconds or immediately after one student submits a join request."
+          highlights={[
+            "One scan = one request.",
+            "Auto-rotates every 40s.",
+            "Teacher approves your entry.",
+          ]}
+          footer="Mark Me · Enrollment"
+        />
+      </div>
+    </div>
+  );
+}

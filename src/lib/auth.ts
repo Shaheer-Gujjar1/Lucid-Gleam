@@ -1,4 +1,4 @@
-import { signInWithPopup, signOut as firebaseSignOut, onAuthStateChanged, User } from "firebase/auth";
+import { signInWithPopup, signOut as firebaseSignOut, onAuthStateChanged, deleteUser, User } from "firebase/auth";
 import { auth, googleProvider } from "./firebase";
 
 export type UserRole = "admin" | "teacher" | "student";
@@ -62,7 +62,12 @@ export async function signInWithGoogleUOL(): Promise<AuthProfile> {
   const result = await signInWithPopup(auth, googleProvider);
   const profile = buildAuthProfile(result.user);
   if (!profile) {
-    await firebaseSignOut(auth);
+    try {
+      // Remove unauthorized user record from Firebase Auth immediately
+      await deleteUser(result.user);
+    } catch {
+      await firebaseSignOut(auth);
+    }
     throw new Error(
       `Access restricted. Please sign in with @${ALLOWED_DOMAINS.student}, @${ALLOWED_DOMAINS.teacher}, or an authorized admin account.`
     );
@@ -70,14 +75,69 @@ export async function signInWithGoogleUOL(): Promise<AuthProfile> {
   return profile;
 }
 
+// TEMP_DEV_DEMO: Remove DEMO_STORAGE_KEY, DEMO_PROFILES, getDemoProfile, signInAsDemo before production
+const DEMO_STORAGE_KEY = "temp-dev-demo-role";
+
+export const DEMO_PROFILES: Record<UserRole, AuthProfile> = {
+  teacher: {
+    uid: "demo-teacher",
+    email: "demo.teacher@teacher.uol.edu.pk",
+    displayName: "Demo Teacher",
+    photoURL: null,
+    initials: "DT",
+    role: "teacher",
+  },
+  student: {
+    uid: "demo-student",
+    email: "demo.student@student.uol.edu.pk",
+    displayName: "Demo Student",
+    photoURL: null,
+    initials: "DS",
+    role: "student",
+  },
+  admin: {
+    uid: "demo-admin",
+    email: "chaudharyshaheer382@gmail.com",
+    displayName: "Demo Admin",
+    photoURL: null,
+    initials: "DA",
+    role: "admin",
+  },
+};
+
+export function getDemoProfile(): AuthProfile | null {
+  try {
+    const role = sessionStorage.getItem(DEMO_STORAGE_KEY) as UserRole | null;
+    return role && DEMO_PROFILES[role] ? DEMO_PROFILES[role] : null;
+  } catch {
+    return null;
+  }
+}
+
+export function signInAsDemo(role: UserRole): AuthProfile {
+  try {
+    sessionStorage.setItem(DEMO_STORAGE_KEY, role);
+  } catch {
+    // Ignore storage errors
+  }
+  return DEMO_PROFILES[role];
+}
+
 export async function signOutUser(): Promise<void> {
+  // TEMP_DEV_DEMO: Remove sessionStorage cleanup before production
+  try {
+    sessionStorage.removeItem(DEMO_STORAGE_KEY);
+  } catch {
+    // Ignore
+  }
   await firebaseSignOut(auth);
 }
 
 export function subscribeToAuth(callback: (profile: AuthProfile | null) => void): () => void {
   return onAuthStateChanged(auth, async (user) => {
     if (!user) {
-      callback(null);
+      // TEMP_DEV_DEMO: Remove getDemoProfile() fallback before production
+      callback(getDemoProfile());
       return;
     }
     const profile = buildAuthProfile(user);

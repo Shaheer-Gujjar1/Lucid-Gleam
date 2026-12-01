@@ -13,6 +13,7 @@ import { subscribeToDataChanges } from "@/lib/dataEvents";
 import { differenceInDays, isPast, isToday, isTomorrow } from "date-fns";
 import { getDismissedNotifications, dismissAllNotifications, dismissNotification } from "@/lib/notificationStore";
 import { toast } from "sonner";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface NotificationItem {
   id: string;
@@ -27,6 +28,7 @@ interface NotificationItem {
 export function AppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { profile } = useAuth();
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [classes, setClasses] = useState<Class[]>([]);
@@ -296,11 +298,6 @@ export function AppLayout() {
                   </div>
                 </PopoverContent>
               </Popover>
-
-              {/* Profile Badge */}
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-foreground text-background text-[11px] font-bold select-none">
-                SA
-              </div>
             </div>
           </div>
         </header>

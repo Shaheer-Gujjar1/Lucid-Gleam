@@ -3,10 +3,15 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AppLayout } from "./components/layout/AppLayout";
+import { AuthProvider, useAuth } from "./contexts/AuthContext";
 
 // Lazy load page components for code-splitting
+const LoginPage = lazy(() => import("./pages/LoginPage"));
+const StudentPortalPage = lazy(() => import("./pages/StudentPortalPage"));
+const JoinClassPage = lazy(() => import("./pages/JoinClassPage"));
+const AdminPortalPage = lazy(() => import("./pages/AdminPortalPage"));
 const InstitutesPage = lazy(() => import("./pages/InstitutesPage"));
 const InstitutePage = lazy(() => import("./pages/InstitutePage"));
 const ClassPage = lazy(() => import("./pages/ClassPage"));
@@ -17,18 +22,16 @@ const NotFound = lazy(() => import("./pages/NotFound"));
 
 const queryClient = new QueryClient();
 
-// Loading fallback component
 const PageLoader = () => (
   <div className="flex h-64 items-center justify-center">
     <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
   </div>
 );
 
-// Apply persisted settings on app load
 function applyPersistedSettings() {
   const darkMode = localStorage.getItem("darkMode") === "true";
   const compactView = localStorage.getItem("compactView") === "true";
-  
+
   if (darkMode) {
     document.documentElement.classList.add("dark");
   }
@@ -37,37 +40,77 @@ function applyPersistedSettings() {
   }
 }
 
-// Apply immediately on script load
 applyPersistedSettings();
 
-const App = () => {
-  // Re-apply on mount to ensure settings are applied after hydration
-  useEffect(() => {
-    applyPersistedSettings();
-  }, []);
+function AppRoutes() {
+  const { profile, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+      </div>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <Suspense fallback={<PageLoader />}>
+        <Routes>
+          <Route path="*" element={<LoginPage />} />
+        </Routes>
+      </Suspense>
+    );
+  }
 
   return (
-  <QueryClientProvider client={queryClient}>
-    <TooltipProvider>
-      <Toaster />
-      <Sonner />
-      <BrowserRouter>
-        <Suspense fallback={<PageLoader />}>
-          <Routes>
-            <Route element={<AppLayout />}>
-              <Route path="/" element={<InstitutesPage />} />
+    <Suspense fallback={<PageLoader />}>
+      <Routes>
+        <Route element={<AppLayout />}>
+          {profile.role === "student" ? (
+            <>
+              <Route path="/" element={<StudentPortalPage />} />
+              <Route path="/join" element={<JoinClassPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </>
+          ) : (
+            <>
+              <Route
+                path="/"
+                element={profile.role === "admin" ? <AdminPortalPage /> : <InstitutesPage />}
+              />
               <Route path="/institute/:instituteId" element={<InstitutePage />} />
               <Route path="/institute/:instituteId/class/:classId" element={<ClassPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/files" element={<FilesPage />} />
               <Route path="/reminders" element={<RemindersPage />} />
-            </Route>
-            <Route path="*" element={<NotFound />} />
-          </Routes>
-        </Suspense>
-      </BrowserRouter>
-    </TooltipProvider>
-  </QueryClientProvider>
+            </>
+          )}
+        </Route>
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </Suspense>
+  );
+}
+
+const App = () => {
+  useEffect(() => {
+    applyPersistedSettings();
+  }, []);
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <Toaster />
+        <Sonner />
+        <AuthProvider>
+          <BrowserRouter>
+            <AppRoutes />
+          </BrowserRouter>
+        </AuthProvider>
+      </TooltipProvider>
+    </QueryClientProvider>
   );
 };
 
