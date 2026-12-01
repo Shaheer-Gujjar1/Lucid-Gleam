@@ -1,0 +1,688 @@
+import { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Ban,
+  Bell,
+  Calendar,
+  Camera,
+  CheckCircle2,
+  ClipboardList,
+  Heart,
+  QrCode,
+} from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { EditorialGuidePanel } from "@/components/ui/EditorialGuidePanel";
+import { QrScannerDialog } from "@/components/QrScannerDialog";
+import { useAuth } from "@/contexts/AuthContext";
+import {
+  Attendance,
+  Class,
+  Grade,
+  Task,
+  getAllClasses,
+  getAllGrades,
+  getAllStudents,
+  getAllTasks,
+  getAttendanceByClass,
+  getBehaviourByClass,
+} from "@/lib/db";
+import { subscribeToDataChanges } from "@/lib/dataEvents";
+import {
+  BASE_BEHAVIOUR_POINTS,
+  calculateAttendanceRate,
+  calculateStudentBehaviourPoints,
+  getExcusedAsPresent,
+} from "@/lib/marksBudget";
+import {
+  AttendanceScan,
+  JoinRequest,
+  subscribeToStudentAttendanceScans,
+  subscribeToStudentJoinRequests,
+} from "@/lib/qrEnrollment";
+import {
+  StudentBlacklist,
+  StudentNotification,
+  subscribeToStudentBlacklists,
+  subscribeToStudentNotifications,
+} from "@/lib/studentNotificationsAndBlacklist";
+import {
+  subscribeToClassSyncedTasks,
+  subscribeToStudentClassGrades,
+} from "@/lib/taskGradeSync";
+
+export default function StudentClassPage() {
+  const { classId } = useParams<{ classId: string }>();
+  const navigate = useNavigate();
+  const { profile } = useAuth();
+
+  const [classData, setClassData] = useState<Class | null>(null);
+  const [attendanceRate, setAttendanceRate] = useState(100);
+  const [behaviourPoints, setBehaviourPoints] = useState(BASE_BEHAVIOUR_POINTS);
+  const [gradedCount, setGradedCount] = useState(0);
+  const [totalTasksCount, setTotalTasksCount] = useState(0);
+  const [taskItems, setTaskItems] = useState<Array<{ task: Task; grade?: Grade }>>([]);
+  const [syncedTasks, setSyncedTasks] = useState<Task[]>([]);
+  const [syncedGrades, setSyncedGrades] = useState<Grade[]>([]);
+  const [selectedTaskItem, setSelectedTaskItem] = useState<{ task: Task; grade?: Grade } | null>(null);
+  const [records, setRecords] = useState<Attendance[]>([]);
+  const [liveScans, setLiveScans] = useState<AttendanceScan[]>([]);
+  const [activeBans, setActiveBans] = useState<StudentBlacklist[]>([]);
+  const [classNotifs, setClassNotifs] = useState<StudentNotification[]>([]);
+  const [approvedReq, setApprovedReq] = useState<JoinRequest | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [scannerOpen, setScannerOpen] = useState(false);
+
+  useEffect(() => {
+    if (!profile?.email || !classId) return;
+    const unsubReqs = subscribeToStudentJoinRequests(profile.email, (reqs) => {
+      const match = reqs.find((r) => r.classId === classId && r.status === "approved") ?? null;
+      setApprovedReq(match);
+    });
+    const unsubScans = subscribeToStudentAttendanceScans(classId, profile.email, setLiveScans);
+    const unsubBans = subscribeToStudentBlacklists(profile.email, (bans) => {
+      setActiveBans(
+        bans.filter(
+          (b) => b.classId === classId && b.active && b.consumedLectureKeys.length < b.totalLectures
+        )
+      );
+    });
+    const unsubNotifs = subscribeToStudentNotifications(profile.email, [classId], (notifs) => {
+      setClassNotifs(notifs.filter((n) => n.classId === classId).slice(0, 6));
+    });
+    const unsubTasks = subscribeToClassSyncedTasks(classId, setSyncedTasks);
+    const unsubGrades = subscribeToStudentClassGrades(classId, profile.email, setSyncedGrades);
+    return () => {
+      unsubReqs();
+      unsubScans();
+      unsubBans();
+      unsubNotifs();
+      unsubTasks();
+      unsubGrades();
+    };
+  }, [profile?.email, classId]);
+
+  useEffect(() => {
+    async function load() {
+      if (!profile || !classId) return;
+      setLoading(true);
+      const [classes, students, tasks, grades] = await Promise.all([
+        getAllClasses(),
+        getAllStudents(),
+        getAllTasks(),
+        getAllGrades(),
+      ]);
+
+      const cls = classes.find((c) => c.id === classId) ?? null;
+      const mergedTasksMap = new Map<string, Task>();
+      tasks.filter((t) => t.classId === classId).forEach((t) => mergedTasksMap.set(t.id, t));
+      syncedTasks.forEach((t) => mergedTasksMap.set(t.id, t));
+      const classTasks = Array.from(mergedTasksMap.values());
+
+      if (!cls && approvedReq) {
+        setClassData({
+          id: approvedReq.classId,
+          instituteId: "",
+          name: approvedReq.className,
+          createdAt: new Date(approvedReq.createdAt),
+        });
+        setRecords([]);
+        setAttendanceRate(100);
+        setBehaviourPoints(BASE_BEHAVIOUR_POINTS);
+        const gradeByTask = new Map<string, Grade>();
+        syncedGrades.forEach((g) => gradeByTask.set(g.taskId, g));
+        setTotalTasksCount(classTasks.length);
+        setGradedCount(classTasks.filter((t) => gradeByTask.has(t.id)).length);
+        setTaskItems(
+          classTasks
+            .map((task) => ({ task, grade: gradeByTask.get(task.id) }))
+            .sort((a, b) => new Date(b.task.createdAt).getTime() - new Date(a.task.createdAt).getTime())
+        );
+        setLoading(false);
+        return;
+      }
+
+      setClassData(cls);
+      if (!cls) {
+        setLoading(false);
+        return;
+      }
+
+      const studentRecord = students.find(
+        (s) =>
+          s.classId === cls.id &&
+          (s.email?.toLowerCase() === profile.email.toLowerCase() ||
+            s.name.toLowerCase() === profile.displayName.toLowerCase())
+      );
+
+      setTotalTasksCount(classTasks.length);
+
+      const gradeByTask = new Map<string, Grade>();
+      if (studentRecord) {
+        const [att, beh] = await Promise.all([
+          getAttendanceByClass(cls.id),
+          getBehaviourByClass(cls.id),
+        ]);
+        const excusedAsPresent = await getExcusedAsPresent();
+        const myAtt = att
+          .filter((a) => a.studentId === studentRecord.id)
+          .sort((a, b) => b.date.localeCompare(a.date) || (b.lectureNumber ?? 1) - (a.lectureNumber ?? 1));
+        const myBeh = beh.filter((b) => b.studentId === studentRecord.id);
+        grades
+          .filter((g: Grade) => g.studentId === studentRecord.id)
+          .forEach((g) => gradeByTask.set(g.taskId, g));
+
+        setRecords(myAtt);
+        setAttendanceRate(myAtt.length > 0 ? Math.round(calculateAttendanceRate(myAtt, excusedAsPresent) * 100) : 100);
+        setBehaviourPoints(calculateStudentBehaviourPoints(myBeh, myAtt));
+      }
+      syncedGrades.forEach((g) => gradeByTask.set(g.taskId, g));
+      setGradedCount(classTasks.filter((t) => gradeByTask.has(t.id)).length);
+      setTaskItems(
+        classTasks
+          .map((task) => ({ task, grade: gradeByTask.get(task.id) }))
+          .sort((a, b) => new Date(b.task.createdAt).getTime() - new Date(a.task.createdAt).getTime())
+      );
+      setLoading(false);
+    }
+
+    load();
+    const unsubEvents = subscribeToDataChanges((event) => {
+      if (
+        event.type === "grade" ||
+        event.type === "task" ||
+        event.type === "attendance" ||
+        event.type === "behaviour"
+      ) {
+        void load();
+      }
+    });
+    return unsubEvents;
+  }, [profile, classId, approvedReq, syncedTasks, syncedGrades]);
+
+  const mergedHistory = (() => {
+    const subjectsById = new Map((classData?.subjects ?? []).map((s) => [s.id, s.name]));
+    const periodsByNum = new Map((classData?.lecturePeriods ?? []).map((p) => [p.number, p]));
+
+    const byKey = new Map<
+      string,
+      {
+        id: string;
+        date: string;
+        lectureNumber: number;
+        subjectName?: string;
+        lectureTime?: string;
+        scannedAt?: number;
+        status: Attendance["status"];
+      }
+    >();
+
+    for (const rec of records) {
+      const lec = rec.lectureNumber ?? 1;
+      const period = periodsByNum.get(lec);
+      const subjectName =
+        (rec.subjectId ? subjectsById.get(rec.subjectId) : undefined) ??
+        (period?.subjectId ? subjectsById.get(period.subjectId) : undefined) ??
+        classData?.subject;
+      const lectureTime = period ? `${period.startTime} - ${period.endTime}` : undefined;
+
+      byKey.set(`${rec.date}_${lec}`, {
+        id: rec.id,
+        date: rec.date,
+        lectureNumber: lec,
+        subjectName,
+        lectureTime,
+        status: rec.status,
+      });
+    }
+
+    for (const scan of liveScans) {
+      const key = `${scan.date}_${scan.lectureNumber}`;
+      const period = periodsByNum.get(scan.lectureNumber);
+      const resolvedSubject =
+        scan.subjectName ??
+        (scan.subjectId ? subjectsById.get(scan.subjectId) : undefined) ??
+        (period?.subjectId ? subjectsById.get(period.subjectId) : undefined) ??
+        classData?.subject;
+      const resolvedTime =
+        scan.lectureTime ?? (period ? `${period.startTime} - ${period.endTime}` : undefined);
+
+      const existing = byKey.get(key);
+      if (existing) {
+        byKey.set(key, {
+          ...existing,
+          subjectName: existing.subjectName ?? resolvedSubject,
+          lectureTime: existing.lectureTime ?? resolvedTime,
+          scannedAt: scan.createdAt,
+        });
+      } else {
+        byKey.set(key, {
+          id: scan.id,
+          date: scan.date,
+          lectureNumber: scan.lectureNumber,
+          subjectName: resolvedSubject,
+          lectureTime: resolvedTime,
+          scannedAt: scan.createdAt,
+          status: scan.status ?? "present",
+        });
+      }
+    }
+
+    return Array.from(byKey.values()).sort(
+      (a, b) => b.date.localeCompare(a.date) || b.lectureNumber - a.lectureNumber
+    );
+  })();
+
+  if (loading) {
+    return (
+      <div className="flex h-64 items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+      </div>
+    );
+  }
+
+  if (!classData) {
+    return (
+      <div className="space-y-4">
+        <Button variant="ghost" className="gap-2" onClick={() => navigate("/")}>
+          <ArrowLeft className="h-4 w-4" />
+          Back to Classes
+        </Button>
+        <Card>
+          <CardContent className="py-12 text-center text-sm text-muted-foreground">
+            Class not found or you are not enrolled yet.
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between pb-4 border-b border-border">
+        <div className="space-y-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="gap-1.5 -ml-2 text-muted-foreground hover:text-foreground"
+            onClick={() => navigate("/")}
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Back to Classes
+          </Button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-3xl sm:text-4xl font-extrabold text-foreground tracking-tight">
+              {classData.name}
+            </h1>
+            {classData.subject && (
+              <Badge variant="secondary" className="text-xs">
+                {classData.subject}
+              </Badge>
+            )}
+          </div>
+        </div>
+
+        <Button
+          variant="glow"
+          className="gap-2 px-5"
+          onClick={() => setScannerOpen(true)}
+        >
+          <Camera className="h-4 w-4" />
+          <span>Mark Attendance (Scan QR)</span>
+        </Button>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-[1fr_300px] items-start">
+        <div className="space-y-6">
+          {activeBans.length > 0 && (
+            <div className="space-y-2">
+              {activeBans.map((ban) => (
+                <div
+                  key={ban.id}
+                  className="flex items-start gap-3 rounded-2xl border border-destructive/50 bg-destructive/10 p-4 text-sm"
+                >
+                  <Ban className="h-5 w-5 text-destructive shrink-0 mt-0.5" />
+                  <div className="space-y-0.5">
+                    <p className="font-semibold text-destructive">
+                      Blacklisted from {ban.subjectName} ({ban.consumedLectureKeys.length}/{ban.totalLectures} lectures)
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      QR attendance is blocked for this subject and marked Absent (-2 behaviour pts/lecture) until lifted by your teacher.
+                      {ban.reason ? ` Reason: ${ban.reason}` : ""}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                  <Calendar className="h-3.5 w-3.5" /> Attendance
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                <p className="font-mono text-2xl font-bold text-foreground tabular-nums">
+                  {attendanceRate}%
+                </p>
+                <Progress value={attendanceRate} className="h-1.5" />
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                  <Heart className="h-3.5 w-3.5" /> Behaviour
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="font-mono text-2xl font-bold text-foreground tabular-nums">
+                  {behaviourPoints} <span className="text-sm font-normal text-muted-foreground">/ {BASE_BEHAVIOUR_POINTS}</span>
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                  <ClipboardList className="h-3.5 w-3.5" /> Tasks Graded
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="font-mono text-2xl font-bold text-foreground tabular-nums">
+                  {gradedCount} <span className="text-sm font-normal text-muted-foreground">/ {totalTasksCount}</span>
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center justify-between text-base">
+                <span className="flex items-center gap-2">
+                  <QrCode className="h-4 w-4 text-primary" />
+                  Attendance History
+                </span>
+                <span className="text-xs font-normal text-muted-foreground">
+                  {mergedHistory.length} record{mergedHistory.length === 1 ? "" : "s"}
+                </span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {mergedHistory.length === 0 ? (
+                <div className="py-10 text-center space-y-2">
+                  <p className="text-sm font-medium text-foreground">No attendance records yet</p>
+                  <p className="text-xs text-muted-foreground">
+                    Click &ldquo;Mark Attendance (Scan QR)&rdquo; above when your teacher displays the lecture QR code.
+                  </p>
+                </div>
+              ) : (
+                <div className="divide-y divide-border/60">
+                  {mergedHistory.map((rec) => {
+                    const formattedDate = new Date(`${rec.date}T00:00:00`).toLocaleDateString(undefined, {
+                      weekday: "short",
+                      month: "short",
+                      day: "numeric",
+                      year: "numeric",
+                    });
+                    const scannedTime = rec.scannedAt
+                      ? new Date(rec.scannedAt).toLocaleTimeString(undefined, {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })
+                      : null;
+                    return (
+                      <div
+                        key={rec.id}
+                        className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between py-3.5 text-sm"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold text-foreground">
+                              Lecture {String(rec.lectureNumber).padStart(2, "0")}
+                            </span>
+                            {rec.subjectName && (
+                              <Badge variant="secondary" className="text-[11px] font-medium">
+                                {rec.subjectName}
+                              </Badge>
+                            )}
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            {formattedDate}
+                            {rec.lectureTime ? ` · ${rec.lectureTime}` : ""}
+                            {scannedTime ? ` · Marked at ${scannedTime}` : ""}
+                          </p>
+                        </div>
+                        <Badge
+                          variant={rec.status === "present" ? "default" : "secondary"}
+                          className="gap-1 capitalize self-start sm:self-center"
+                        >
+                          {rec.status === "present" && <CheckCircle2 className="h-3 w-3" />}
+                          {rec.status}
+                        </Badge>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center justify-between text-base">
+                <span className="flex items-center gap-2">
+                  <ClipboardList className="h-4 w-4 text-primary" />
+                  Tasks &amp; Marks
+                </span>
+                <span className="text-xs font-normal text-muted-foreground">
+                  {gradedCount} / {totalTasksCount} graded
+                </span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {taskItems.length === 0 ? (
+                <p className="py-6 text-center text-xs text-muted-foreground">
+                  No tasks assigned in this class yet.
+                </p>
+              ) : (
+                <div className="divide-y divide-border/60">
+                  {taskItems.map(({ task, grade }) => {
+                    const typeLabel =
+                      task.customTypeLabel ||
+                      task.type.replace("_", " ").replace(/\b\w/g, (c) => c.toUpperCase());
+                    const pct =
+                      grade && task.maxScore > 0
+                        ? Math.round((grade.score / task.maxScore) * 100)
+                        : null;
+                    return (
+                      <button
+                        key={task.id}
+                        type="button"
+                        onClick={() => setSelectedTaskItem({ task, grade })}
+                        className="w-full text-left flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between py-3.5 px-2 -mx-2 rounded-xl hover:bg-muted/50 transition-colors"
+                      >
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold text-sm text-foreground truncate">
+                              {task.title}
+                            </span>
+                            <Badge variant="secondary" className="text-[11px]">
+                              {typeLabel}
+                            </Badge>
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            {task.dueDate
+                              ? `Due ${new Date(task.dueDate).toLocaleDateString()}`
+                              : "No due date"}
+                            {" · "}Max {task.maxScore} marks
+                          </p>
+                        </div>
+                        <div className="shrink-0">
+                          {grade ? (
+                            <Badge className="font-mono tabular-nums">
+                              {grade.score} / {task.maxScore} ({pct}%)
+                            </Badge>
+                          ) : (
+                            <Badge variant="outline" className="text-muted-foreground">
+                              Not Graded
+                            </Badge>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {classNotifs.length > 0 && (
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Bell className="h-4 w-4 text-primary" />
+                  Tasks &amp; Teacher Notices
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="divide-y divide-border/60">
+                {classNotifs.map((n) => (
+                  <div key={n.id} className="flex items-start gap-3 py-3 text-sm">
+                    {n.kind === "blacklist" ? (
+                      <Ban className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
+                    ) : n.kind === "warning" ? (
+                      <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
+                    ) : (
+                      <ClipboardList className="h-4 w-4 text-primary shrink-0 mt-0.5" />
+                    )}
+                    <div className="space-y-0.5 min-w-0">
+                      <p className="font-semibold text-foreground">{n.title}</p>
+                      <p className="text-xs text-muted-foreground">{n.message}</p>
+                      <p className="text-[11px] text-muted-foreground/80">
+                        {n.dueDate ? `Due ${n.dueDate} · ` : ""}
+                        {new Date(n.createdAt).toLocaleString()}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+        </div>
+
+        <EditorialGuidePanel
+          eyebrow="Student Class"
+          number="01"
+          title="Mark lecture attendance."
+          description="Open this class during your lecture and scan the teacher's live 40-second attendance QR code. Each QR code expires immediately after one scan."
+          highlights={[
+            `Attendance: ${attendanceRate}%`,
+            `Behaviour: ${behaviourPoints} / ${BASE_BEHAVIOUR_POINTS}`,
+            `Tasks graded: ${gradedCount} / ${totalTasksCount}`,
+          ]}
+          footer="Mark Me · Student"
+        />
+      </div>
+
+      <Dialog open={!!selectedTaskItem} onOpenChange={(open) => !open && setSelectedTaskItem(null)}>
+        <DialogContent className="sm:max-w-md">
+          {selectedTaskItem && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="flex flex-wrap items-center gap-2 pr-6">
+                  <span>{selectedTaskItem.task.title}</span>
+                  <Badge variant="secondary" className="text-xs">
+                    {selectedTaskItem.task.customTypeLabel ||
+                      selectedTaskItem.task.type
+                        .replace("_", " ")
+                        .replace(/\b\w/g, (c) => c.toUpperCase())}
+                  </Badge>
+                </DialogTitle>
+                <DialogDescription className="text-xs">
+                  {selectedTaskItem.task.dueDate
+                    ? `Due ${new Date(selectedTaskItem.task.dueDate).toLocaleDateString()}`
+                    : "No due date"}
+                  {" · "}Max Score: {selectedTaskItem.task.maxScore}
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="space-y-4">
+                <div className="rounded-xl border border-border p-3.5 space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-muted-foreground font-medium">Your Marks</span>
+                    {selectedTaskItem.grade ? (
+                      <span className="font-mono font-bold text-foreground tabular-nums">
+                        {selectedTaskItem.grade.score} / {selectedTaskItem.task.maxScore} (
+                        {selectedTaskItem.task.maxScore > 0
+                          ? Math.round(
+                              (selectedTaskItem.grade.score / selectedTaskItem.task.maxScore) * 100
+                            )
+                          : 0}
+                        %)
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">Not graded yet</span>
+                    )}
+                  </div>
+                  {selectedTaskItem.grade && selectedTaskItem.task.maxScore > 0 && (
+                    <Progress
+                      value={
+                        (selectedTaskItem.grade.score / selectedTaskItem.task.maxScore) * 100
+                      }
+                      className="h-2"
+                    />
+                  )}
+                </div>
+
+                {selectedTaskItem.task.description && (
+                  <div className="space-y-1">
+                    <p className="text-xs font-medium text-muted-foreground">Task Details</p>
+                    <p className="text-sm text-foreground whitespace-pre-wrap rounded-xl bg-muted/40 p-3">
+                      {selectedTaskItem.task.description}
+                    </p>
+                  </div>
+                )}
+
+                {selectedTaskItem.grade?.feedback && (
+                  <div className="space-y-1">
+                    <p className="text-xs font-medium text-muted-foreground">Teacher Feedback</p>
+                    <p className="text-sm text-foreground rounded-xl bg-sage-panel/60 p-3">
+                      {selectedTaskItem.grade.feedback}
+                    </p>
+                  </div>
+                )}
+
+                {selectedTaskItem.grade?.gradedAt && (
+                  <p className="text-[11px] text-muted-foreground">
+                    Graded on {new Date(selectedTaskItem.grade.gradedAt).toLocaleString()}
+                  </p>
+                )}
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <QrScannerDialog
+        open={scannerOpen}
+        onOpenChange={setScannerOpen}
+        title="Scan Attendance QR"
+        description="Point your camera at the 40-second attendance QR code displayed by your teacher."
+        readerId="student-class-qr-reader"
+      />
+    </div>
+  );
+}

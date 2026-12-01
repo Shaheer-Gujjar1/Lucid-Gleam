@@ -42,6 +42,12 @@ import {
   subscribeToAttendanceQrToken,
   subscribeToAttendanceScans,
 } from "@/lib/qrEnrollment";
+import { getLateThresholdPercent } from "@/lib/marksBudget";
+import {
+  StudentBlacklist,
+  recordBlacklistLectureAbsence,
+  subscribeToClassBlacklists,
+} from "@/lib/studentNotificationsAndBlacklist";
 
 interface ClassAttendanceProps {
   classId: string;
@@ -66,6 +72,8 @@ export function ClassAttendance({ classId }: ClassAttendanceProps) {
   const [selectedDate, setSelectedDate] = useState(formatDateForInput(new Date()));
   const [selectedLecture, setSelectedLecture] = useState<number>(1);
   const [attendanceMap, setAttendanceMap] = useState<Record<string, Attendance["status"]>>({});
+  const [blacklistedAbsentMap, setBlacklistedAbsentMap] = useState<Record<string, boolean>>({});
+  const [blacklists, setBlacklists] = useState<StudentBlacklist[]>([]);
   const [scans, setScans] = useState<AttendanceScan[]>([]);
   const [loading, setLoading] = useState(true);
   const [studentSearch, setStudentSearch] = useState("");
@@ -97,15 +105,77 @@ export function ClassAttendance({ classId }: ClassAttendanceProps) {
   const loadAttendanceRecords = useCallback(async () => {
     const records = await getAttendanceByDate(classId, selectedDate, selectedLecture);
     const map: Record<string, Attendance["status"]> = {};
+    const blMap: Record<string, boolean> = {};
     records.forEach((r) => {
       map[r.studentId] = r.status;
+      if (r.blacklistedAbsent) {
+        blMap[r.studentId] = true;
+      }
     });
     setAttendanceMap(map);
+    setBlacklistedAbsentMap(blMap);
   }, [classId, selectedDate, selectedLecture]);
 
   useEffect(() => {
     loadInitialData();
-  }, [loadInitialData]);
+    const unsubBl = subscribeToClassBlacklists(classId, setBlacklists);
+    return unsubBl;
+  }, [classId, loadInitialData]);
+
+  // Enforce active subject blacklists: forced mark as absent (-2 behaviour pts)
+  useEffect(() => {
+    if (!classData || students.length === 0 || blacklists.length === 0) return;
+    const currentSubjectId = selectedSubject?.id ?? "__general__";
+    const lectureKey = `${selectedDate}_${selectedLecture}`;
+
+    const enforce = async () => {
+      let changed = false;
+      for (const ban of blacklists) {
+        if (!ban.active || ban.consumedLectureKeys.length >= ban.totalLectures) continue;
+        if (ban.subjectId !== currentSubjectId && ban.subjectId !== "__general__") continue;
+
+        const student = students.find(
+          (s) =>
+            s.id === ban.studentId ||
+            (s.email && s.email.toLowerCase() === ban.studentEmail.toLowerCase())
+        );
+        if (!student) continue;
+
+        if (!ban.consumedLectureKeys.includes(lectureKey)) {
+          await upsertAttendance(
+            classId,
+            student.id,
+            selectedDate,
+            selectedLecture,
+            "absent",
+            selectedPeriod?.startTime,
+            selectedSubject?.id,
+            selectedSubject?.name,
+            ban.reason ? `Blacklisted: ${ban.reason}` : "Blacklisted",
+            true
+          );
+          recordBlacklistLectureAbsence(ban.id, lectureKey);
+          changed = true;
+        }
+      }
+      if (changed) {
+        await loadAttendanceRecords();
+        emitDataChange("attendance", "update", classId);
+      }
+    };
+    void enforce();
+  }, [
+    classId,
+    classData,
+    students,
+    blacklists,
+    selectedDate,
+    selectedLecture,
+    selectedSubject?.id,
+    selectedSubject?.name,
+    selectedPeriod?.startTime,
+    loadAttendanceRecords,
+  ]);
 
   useEffect(() => {
     if (classData) {
@@ -122,13 +192,14 @@ export function ClassAttendance({ classId }: ClassAttendanceProps) {
         const matchedStudent = students.find(
           (s) => s.email?.trim().toLowerCase() === scan.studentEmail.toLowerCase()
         );
-        if (matchedStudent && attendanceMap[matchedStudent.id] !== "present") {
+        const scanStatus = scan.status ?? "present";
+        if (matchedStudent && attendanceMap[matchedStudent.id] !== scanStatus) {
           await upsertAttendance(
             classId,
             matchedStudent.id,
             selectedDate,
             selectedLecture,
-            "present",
+            scanStatus,
             selectedPeriod?.startTime,
             selectedSubject?.id,
             selectedSubject?.name
@@ -159,6 +230,10 @@ export function ClassAttendance({ classId }: ClassAttendanceProps) {
           lectureNumber: selectedLecture,
           subjectId: selectedSubject?.id,
           subjectName: selectedSubject?.name,
+          lectureTime: selectedPeriod
+            ? `${selectedPeriod.startTime} - ${selectedPeriod.endTime}`
+            : undefined,
+          lateThresholdPercent: getLateThresholdPercent(),
         });
         setActiveQr(next);
         setSecondsLeft(QR_EXPIRY_SECONDS);
@@ -166,7 +241,15 @@ export function ClassAttendance({ classId }: ClassAttendanceProps) {
         rotatingRef.current = false;
       }
     },
-    [classId, classData?.name, selectedDate, selectedLecture, selectedSubject?.id, selectedSubject?.name]
+    [
+      classId,
+      classData?.name,
+      selectedDate,
+      selectedLecture,
+      selectedSubject?.id,
+      selectedSubject?.name,
+      selectedPeriod,
+    ]
   );
 
   // Manage 40s expiry countdown & single-use invalidation while Attendance QR modal is open
@@ -223,7 +306,9 @@ export function ClassAttendance({ classId }: ClassAttendanceProps) {
     ? `${window.location.origin}/join?type=attendance&classId=${encodeURIComponent(classId)}&token=${encodeURIComponent(activeQr.token)}`
     : "";
 
-  const presentCount = students.filter((s) => attendanceMap[s.id] === "present").length;
+  const presentCount = students.filter(
+    (s) => attendanceMap[s.id] === "present" || attendanceMap[s.id] === "late"
+  ).length;
 
   if (loading) {
     return (
@@ -358,7 +443,8 @@ export function ClassAttendance({ classId }: ClassAttendanceProps) {
               </TableHeader>
               <TableBody>
                 {filteredStudents.map((student) => {
-                  const isPresent = attendanceMap[student.id] === "present";
+                  const status = attendanceMap[student.id];
+                  const isBlacklistedAbsent = blacklistedAbsentMap[student.id];
                   return (
                     <TableRow key={student.id}>
                       <TableCell className="font-medium">
@@ -368,9 +454,17 @@ export function ClassAttendance({ classId }: ClassAttendanceProps) {
                         {student.email || "—"}
                       </TableCell>
                       <TableCell className="text-right">
-                        {isPresent ? (
+                        {isBlacklistedAbsent ? (
+                          <Badge variant="destructive" className="gap-1">
+                            Blacklisted · Absent (-2 pts)
+                          </Badge>
+                        ) : status === "present" ? (
                           <Badge className="gap-1 bg-primary text-primary-foreground">
                             <CheckCircle2 className="h-3 w-3" /> Present (QR)
+                          </Badge>
+                        ) : status === "late" ? (
+                          <Badge variant="secondary" className="gap-1">
+                            <Clock className="h-3 w-3" /> Late (QR)
                           </Badge>
                         ) : (
                           <Badge variant="outline" className="text-muted-foreground">

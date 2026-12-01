@@ -31,8 +31,10 @@ import {
 import { Plus, Pencil, Trash2, FileText, Presentation, FlaskConical, FolderKanban, MoreHorizontal, Paperclip, Eye, Calculator, Users, Microscope } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { getTasksByClass, addTask, updateTask, deleteTask, getFilesByTask, getGradesByTask, Task } from "@/lib/db";
+import { getTasksByClass, addTask, updateTask, deleteTask, getFilesByTask, getGradesByTask, getClass, Task } from "@/lib/db";
 import { MAX_TOTAL_MARKS, getNonTaskMarksSheetTotal } from "@/lib/marksBudget";
+import { publishStudentNotification } from "@/lib/studentNotificationsAndBlacklist";
+import { removeSyncedTask, syncTaskToStudents } from "@/lib/taskGradeSync";
 import { TaskDetail } from "./TaskDetail";
 import { Badge } from "@/components/ui/badge";
 
@@ -139,7 +141,7 @@ export function ClassTasks({ classId, onDataChange }: ClassTasksProps) {
 
     try {
       if (editingTask) {
-        await updateTask({
+        const updatedTask = {
           ...editingTask,
           title: formData.title,
           type: formData.type,
@@ -148,10 +150,12 @@ export function ClassTasks({ classId, onDataChange }: ClassTasksProps) {
           maxScore,
           dueDate: formData.dueDate ? new Date(formData.dueDate) : undefined,
           includeInMarksSheet: formData.includeInMarksSheet,
-        });
+        };
+        await updateTask(updatedTask);
+        syncTaskToStudents(updatedTask);
         toast.success("Task updated successfully");
       } else {
-        await addTask({
+        const createdTask = await addTask({
           classId,
           title: formData.title,
           type: formData.type,
@@ -160,6 +164,18 @@ export function ClassTasks({ classId, onDataChange }: ClassTasksProps) {
           maxScore,
           dueDate: formData.dueDate ? new Date(formData.dueDate) : undefined,
           includeInMarksSheet: formData.includeInMarksSheet,
+        });
+        syncTaskToStudents(createdTask);
+        const cls = await getClass(classId);
+        const typeInfo = taskTypes.find((t) => t.value === formData.type);
+        const typeLabel = customTypeLabel || typeInfo?.label || formData.type;
+        publishStudentNotification({
+          classId,
+          className: cls?.name,
+          kind: "task",
+          title: `New ${typeLabel}: ${formData.title}`,
+          message: `${cls?.name ? `${cls.name} · ` : ""}${formData.dueDate ? `Due ${formData.dueDate}` : `Max score: ${maxScore}`}${formData.description ? ` — ${formData.description}` : ""}`,
+          dueDate: formData.dueDate || undefined,
         });
         toast.success("Task added successfully");
       }
@@ -198,6 +214,7 @@ export function ClassTasks({ classId, onDataChange }: ClassTasksProps) {
   const handleDelete = async () => {
     if (deleteId) {
       await deleteTask(deleteId);
+      removeSyncedTask(deleteId);
       toast.success("Task deleted");
       setDeleteId(null);
       loadTasks();

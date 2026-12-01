@@ -7,6 +7,7 @@ import { signInWithGoogleUOL, ALLOWED_DOMAINS, UserRole } from "@/lib/auth";
 import { useAuth } from "@/contexts/AuthContext";
 import { ShieldCheck, ArrowUpRight, AlertCircle, Loader2, FlaskConical } from "lucide-react";
 import { toast } from "sonner";
+import { getSafeErrorMessage } from "@/lib/utils";
 
 export default function LoginPage() {
   const { signInDemo } = useAuth();
@@ -22,8 +23,7 @@ export default function LoginPage() {
       const profile = await signInWithGoogleUOL();
       toast.success(`Signed in as ${profile.displayName} (${profile.role})`);
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Google sign-in failed. Please try again.";
+      const message = getSafeErrorMessage(err, "Google sign-in failed. Please try again.");
       setError(message);
       toast.error(message);
     } finally {
@@ -35,8 +35,8 @@ export default function LoginPage() {
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-center px-5 py-10">
       <div className="w-full max-w-[1040px] mx-auto space-y-8">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground font-extrabold text-lg shadow-[0_0_24px_hsl(var(--primary)/0.35)]">
-            M
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl overflow-hidden shadow-[0_0_24px_hsl(var(--primary)/0.35)]">
+            <img src="/logo.png" alt="Mark Me" className="h-full w-full object-cover" />
           </div>
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">

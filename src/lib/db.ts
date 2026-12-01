@@ -88,6 +88,7 @@ export interface Attendance {
   lectureNumber: number; // 1, 2, 3, etc.
   time?: string; // HH:MM format
   status: 'present' | 'absent' | 'late' | 'excused';
+  blacklistedAbsent?: boolean;
   notes?: string;
   createdAt: Date;
 }
@@ -553,7 +554,8 @@ export async function upsertAttendance(
   time?: string,
   subjectId?: string,
   subjectName?: string,
-  notes?: string
+  notes?: string,
+  blacklistedAbsent?: boolean
 ): Promise<Attendance> {
   const db = await getDB();
   const existing = (await db.getAllFromIndex('attendance', 'by-class', classId))
@@ -565,7 +567,19 @@ export async function upsertAttendance(
     );
   
   if (existing) {
-    const updated = { ...existing, status, time, subjectId, subjectName, notes };
+    // Past blacklisted absences remain unchangeable even after a ban is lifted
+    if (existing.blacklistedAbsent) {
+      return existing;
+    }
+    const updated: Attendance = {
+      ...existing,
+      status,
+      time,
+      subjectId,
+      subjectName,
+      notes,
+      ...(blacklistedAbsent ? { blacklistedAbsent: true } : {}),
+    };
     await db.put('attendance', updated);
     return updated;
   }
@@ -580,6 +594,7 @@ export async function upsertAttendance(
     lectureNumber,
     time,
     status,
+    ...(blacklistedAbsent ? { blacklistedAbsent: true } : {}),
     notes,
     createdAt: new Date(),
   };

@@ -1,6 +1,19 @@
 import { Student } from "./db";
 
 /**
+ * Extracts the student's SAP ID (used as roll number) from their university email
+ * (e.g. `7016543@student.uol.edu.pk` -> `7016543`).
+ */
+export function extractStudentSapId(email?: string): string | undefined {
+  if (!email) return undefined;
+  const trimmed = email.trim();
+  const atIndex = trimmed.toLowerCase().indexOf("@student.");
+  if (atIndex <= 0) return undefined;
+  const sapId = trimmed.slice(0, atIndex).trim();
+  return sapId || undefined;
+}
+
+/**
  * Get a map of student names that have duplicates (same name but different roll numbers)
  * Returns a Set of student IDs that need to show roll numbers
  */

@@ -46,6 +46,24 @@ service cloud.firestore {
       allow read, write: if true;
     }
 
+    // TEMP_DEV_DEMO: Student notifications & subject blacklists
+    match /studentNotifications/{notifId} {
+      allow read, write: if true;
+    }
+
+    match /studentBlacklists/{blacklistId} {
+      allow read, write: if true;
+    }
+
+    // TEMP_DEV_DEMO: Live synced tasks & grades for student portal
+    match /syncedTasks/{taskId} {
+      allow read, write: if true;
+    }
+
+    match /syncedGrades/{gradeId} {
+      allow read, write: if true;
+    }
+
     // Deny all other collections by default
     match /{document=**} {
       allow read, write: if false;

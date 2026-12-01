@@ -8,6 +8,8 @@ import { Badge } from "@/components/ui/badge";
 import { EditorialGuidePanel } from "@/components/ui/EditorialGuidePanel";
 import { useAuth } from "@/contexts/AuthContext";
 import { consumeAndSendJoinRequest, consumeAttendanceQr } from "@/lib/qrEnrollment";
+import { extractStudentSapId } from "@/lib/studentUtils";
+import { getSafeErrorMessage } from "@/lib/utils";
 import { QrCode, CheckCircle2, AlertCircle, ArrowLeft, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -20,8 +22,15 @@ export default function JoinClassPage() {
   const classId = searchParams.get("classId") || "";
   const token = searchParams.get("token") || "";
 
-  const [rollNumber, setRollNumber] = useState("");
+  const [rollNumber, setRollNumber] = useState(() => extractStudentSapId(profile?.email) ?? "");
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    const sapId = extractStudentSapId(profile?.email);
+    if (sapId) {
+      setRollNumber((prev) => prev || sapId);
+    }
+  }, [profile?.email]);
   const [doneMessage, setDoneMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,12 +47,17 @@ export default function JoinClassPage() {
     })
       .then((scan) => {
         if (!active) return;
-        setDoneMessage(`Marked Present for Lecture ${scan.lectureNumber} (${scan.date}).`);
-        toast.success("Attendance marked!");
+        const subjectPart = scan.subjectName ? `${scan.subjectName} — ` : "";
+        const timePart = scan.lectureTime ? ` (${scan.lectureTime})` : "";
+        const statusLabel = scan.status === "late" ? "Late (-1 behaviour pt)" : "Present";
+        setDoneMessage(
+          `Marked ${statusLabel} for ${subjectPart}Lecture ${String(scan.lectureNumber).padStart(2, "0")}${timePart} on ${scan.date}.`
+        );
+        toast.success(`Attendance marked (${statusLabel})!`);
       })
       .catch((err) => {
         if (!active) return;
-        const msg = err instanceof Error ? err.message : "Failed to mark attendance.";
+        const msg = getSafeErrorMessage(err, "Failed to mark attendance.");
         setError(msg);
         toast.error(msg);
       })
@@ -73,7 +87,7 @@ export default function JoinClassPage() {
       setDoneMessage(`Your request to join ${req.className} has been submitted.`);
       toast.success("Join request sent to teacher!");
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to process QR code.";
+      const message = getSafeErrorMessage(err, "Failed to process QR code.");
       setError(message);
       toast.error(message);
     } finally {
@@ -114,9 +128,16 @@ export default function JoinClassPage() {
                   {qrType === "attendance" ? "Attendance Marked!" : "Request Sent!"}
                 </h2>
                 <p className="text-sm text-muted-foreground">{doneMessage}</p>
-                <Button onClick={() => navigate("/")} variant="outline">
-                  Back to Student Portal
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  {qrType === "attendance" && (
+                    <Button onClick={() => navigate(`/class/${classId}`)} variant="glow">
+                      View Class History
+                    </Button>
+                  )}
+                  <Button onClick={() => navigate("/")} variant="outline">
+                    Back to Student Portal
+                  </Button>
+                </div>
               </div>
             ) : qrType === "attendance" ? (
               <div className="space-y-4">

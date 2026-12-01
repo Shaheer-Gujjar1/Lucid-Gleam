@@ -46,6 +46,7 @@ import {
   validateBehaviourComment,
 } from "@/lib/marksBudget";
 import { emitDataChange, subscribeToDataChanges } from "@/lib/dataEvents";
+import { getSafeErrorMessage } from "@/lib/utils";
 
 interface ClassBehaviourProps {
   classId: string;
@@ -262,7 +263,7 @@ export function ClassBehaviour({ classId }: ClassBehaviourProps) {
       toast.success("Comments saved");
       return true;
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to save comments");
+      toast.error(getSafeErrorMessage(error, "Failed to save comments"));
       return false;
     } finally {
       setSaving(prev => ({ ...prev, [studentId]: false }));

@@ -5,6 +5,8 @@ export const MAX_ATTENDANCE_BEHAVIOUR_MARKS = 50;
 export const MARKS_SHEET_STORAGE_KEY = "markssheet-config";
 export const BASE_BEHAVIOUR_POINTS = 100;
 export const LATE_ATTENDANCE_PENALTY = 1;
+export const BLACKLIST_ABSENT_PENALTY = 2;
+export const DEFAULT_LATE_THRESHOLD_PERCENT = 25;
 export const MAX_BEHAVIOUR_COMMENT_LENGTH = 80;
 
 const UNSAFE_CODE_OR_SQL_PATTERN =
@@ -56,6 +58,50 @@ export function setExcusedAsPresent(value: boolean): void {
   }
 }
 
+export function getLateThresholdPercent(): number {
+  try {
+    const raw = localStorage.getItem("lateThresholdPercent");
+    if (raw === null) return DEFAULT_LATE_THRESHOLD_PERCENT;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed)) return DEFAULT_LATE_THRESHOLD_PERCENT;
+    return Math.max(0, Math.min(100, Math.round(parsed)));
+  } catch {
+    return DEFAULT_LATE_THRESHOLD_PERCENT;
+  }
+}
+
+export function setLateThresholdPercent(value: number): void {
+  try {
+    const clamped = Math.max(0, Math.min(100, Math.round(value)));
+    localStorage.setItem("lateThresholdPercent", String(clamped));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+/**
+ * Determines whether a QR attendance scan is "present" or "late" based on the
+ * configured percentage of lecture duration elapsed.
+ */
+export function computeAttendanceStatusFromLectureTime(
+  date: string,
+  lectureTime?: string,
+  nowMs: number = Date.now(),
+  thresholdPercent: number = getLateThresholdPercent()
+): "present" | "late" {
+  if (!lectureTime || thresholdPercent >= 100) return "present";
+  const parts = lectureTime.split("-").map((p) => p.trim());
+  if (parts.length !== 2) return "present";
+  const [startStr, endStr] = parts;
+  const startMs = new Date(`${date}T${startStr}:00`).getTime();
+  const endMs = new Date(`${date}T${endStr}:00`).getTime();
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    return "present";
+  }
+  const elapsedPercent = ((nowMs - startMs) / (endMs - startMs)) * 100;
+  return elapsedPercent >= thresholdPercent ? "late" : "present";
+}
+
 export function isAttendancePresent(
   status: Attendance["status"],
   excusedAsPresent: boolean
@@ -74,7 +120,8 @@ export function calculateAttendanceRate(
 
 /**
  * Starts each student at 100 behaviour points, applies Likert rating deltas,
- * deducts 1 point per late attendance, and clamps to [0, 100].
+ * deducts 1 point per late attendance and 2 points per blacklisted absence,
+ * and clamps to [0, 100].
  */
 export function calculateStudentBehaviourPoints(
   behaviourRecords: Behaviour[],
@@ -85,7 +132,14 @@ export function calculateStudentBehaviourPoints(
     0
   );
   const lateCount = attendanceRecords.filter((a) => a.status === "late").length;
-  const total = BASE_BEHAVIOUR_POINTS + behaviourDelta - lateCount * LATE_ATTENDANCE_PENALTY;
+  const blacklistAbsentCount = attendanceRecords.filter(
+    (a) => a.status === "absent" && a.blacklistedAbsent
+  ).length;
+  const total =
+    BASE_BEHAVIOUR_POINTS +
+    behaviourDelta -
+    lateCount * LATE_ATTENDANCE_PENALTY -
+    blacklistAbsentCount * BLACKLIST_ABSENT_PENALTY;
   return Math.max(0, Math.min(BASE_BEHAVIOUR_POINTS, total));
 }
 

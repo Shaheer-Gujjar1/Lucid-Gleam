@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Home, FolderOpen, Settings, Bell, Sun, Moon, Building2, BookOpen, LogOut } from "lucide-react";
 import { NavLink, Link, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,22 @@ export function AppSidebar({ isDark, onToggleTheme, onNavigate, mobile = false }
   const { profile, signOut } = useAuth();
   const [institutes, setInstitutes] = useState<Institute[]>([]);
   const [classesMap, setClassesMap] = useState<Record<string, Class[]>>({});
+  const [profileOpen, setProfileOpen] = useState(false);
+  const profileCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isStudent = profile?.role === "student";
+
+  const openProfile = () => {
+    if (profileCloseTimerRef.current) {
+      clearTimeout(profileCloseTimerRef.current);
+      profileCloseTimerRef.current = null;
+    }
+    setProfileOpen(true);
+  };
+
+  const closeProfile = () => {
+    if (profileCloseTimerRef.current) clearTimeout(profileCloseTimerRef.current);
+    profileCloseTimerRef.current = setTimeout(() => setProfileOpen(false), 150);
+  };
 
   useEffect(() => {
     if (isStudent) return;
@@ -62,12 +77,12 @@ export function AppSidebar({ isDark, onToggleTheme, onNavigate, mobile = false }
       <div className="flex h-full flex-col justify-between bg-sidebar text-sidebar-foreground p-4">
         <div className="space-y-6">
           <Link to="/" onClick={onNavigate} className="flex items-center gap-3 px-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground font-extrabold text-base shadow-[0_0_20px_hsl(var(--primary)/0.35)]">
-              M
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl overflow-hidden shadow-[0_0_20px_hsl(var(--primary)/0.35)]">
+              <img src="/logo.png" alt="Mark Me" className="h-full w-full object-cover" />
             </div>
             <div>
               <p className="text-sm font-bold tracking-tight text-sidebar-foreground">Mark Me</p>
-              <p className="text-[11px] text-sidebar-foreground/60">Teacher&apos;s Desk</p>
+              <p className="text-[11px] text-sidebar-foreground/60">Lumen Lab</p>
             </div>
           </Link>
 
@@ -158,19 +173,20 @@ export function AppSidebar({ isDark, onToggleTheme, onNavigate, mobile = false }
   }
 
   return (
-    <aside className="hidden md:flex w-[68px] shrink-0 flex-col items-center justify-between py-4 bg-sidebar text-sidebar-foreground border-r border-sidebar-border sticky top-0 h-screen z-40">
+    <TooltipProvider delayDuration={0}>
+      <aside className="hidden md:flex w-[68px] shrink-0 flex-col items-center justify-between py-4 bg-sidebar text-sidebar-foreground border border-sidebar-border/80 rounded-2xl shadow-xl sticky top-3 h-[calc(100vh-1.5rem)] my-3 ml-3 z-40">
       <div className="flex flex-col items-center gap-6">
         <Tooltip>
           <TooltipTrigger asChild>
             <Link
               to="/"
-              className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground font-extrabold text-lg shadow-[0_0_24px_hsl(var(--primary)/0.4)] hover:scale-105 transition-transform"
+              className="flex h-10 w-10 items-center justify-center rounded-xl overflow-hidden shadow-[0_0_24px_hsl(var(--primary)/0.4)] hover:scale-105 transition-transform"
               aria-label="Mark Me Home"
             >
-              M
+              <img src="/logo.png" alt="Mark Me" className="h-full w-full object-cover" />
             </Link>
           </TooltipTrigger>
-          <TooltipContent side="right">Mark Me — Teacher&apos;s Desk</TooltipContent>
+          <TooltipContent side="right">Mark Me</TooltipContent>
         </Tooltip>
 
         <nav className="flex flex-col items-center gap-2.5">
@@ -249,26 +265,29 @@ export function AppSidebar({ isDark, onToggleTheme, onNavigate, mobile = false }
       </div>
 
       <div className="flex flex-col items-center gap-3">
-        <Popover>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  aria-label="Open profile menu"
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-primary-foreground text-[11px] font-bold overflow-hidden ring-2 ring-transparent hover:ring-primary/50 transition-all"
-                >
-                  {profile?.photoURL ? (
-                    <img src={profile.photoURL} alt={profile.displayName} className="h-full w-full object-cover" />
-                  ) : (
-                    profile?.initials || "MM"
-                  )}
-                </button>
-              </PopoverTrigger>
-            </TooltipTrigger>
-            <TooltipContent side="right">Profile &amp; Account</TooltipContent>
-          </Tooltip>
-          <PopoverContent side="right" align="end" className="w-64 p-3 space-y-3">
+        <Popover open={profileOpen} onOpenChange={setProfileOpen}>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-label="Open profile menu"
+              onMouseEnter={openProfile}
+              onMouseLeave={closeProfile}
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-primary-foreground text-[11px] font-bold overflow-hidden ring-2 ring-transparent hover:ring-primary/50 transition-all"
+            >
+              {profile?.photoURL ? (
+                <img src={profile.photoURL} alt={profile.displayName} className="h-full w-full object-cover" />
+              ) : (
+                profile?.initials || "MM"
+              )}
+            </button>
+          </PopoverTrigger>
+          <PopoverContent
+            side="right"
+            align="end"
+            onMouseEnter={openProfile}
+            onMouseLeave={closeProfile}
+            className="w-64 p-3 space-y-3"
+          >
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-bold overflow-hidden">
                 {profile?.photoURL ? (
@@ -319,5 +338,6 @@ export function AppSidebar({ isDark, onToggleTheme, onNavigate, mobile = false }
         </Tooltip>
       </div>
     </aside>
+    </TooltipProvider>
   );
 }

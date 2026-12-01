@@ -1,8 +1,6 @@
 import {
   doc,
-  setDoc,
   getDoc,
-  updateDoc,
   collection,
   query,
   where,
@@ -10,6 +8,12 @@ import {
   runTransaction,
 } from "firebase/firestore";
 import { firestore } from "./firebase";
+import { queueableFirestoreSet, queueableFirestoreUpdate } from "./offlineSyncQueue";
+import { computeAttendanceStatusFromLectureTime } from "./marksBudget";
+import {
+  getActiveBlacklistForStudentSubject,
+  recordBlacklistLectureAbsence,
+} from "./studentNotificationsAndBlacklist";
 
 export const QR_EXPIRY_SECONDS = 40;
 const TOKENS_KEY = "markme-qr-tokens";
@@ -85,8 +89,8 @@ export function createJoinToken(classId: string, className: string): QrJoinToken
   local[entry.token] = entry;
   writeLocalMap(TOKENS_KEY, local);
 
-  // Write to Firestore non-blockingly so slow/offline Firestore never eats into the 40s timer
-  void setDoc(doc(firestore, "qrJoinTokens", entry.token), entry).catch(() => {});
+  // Queueable Firestore write so offline/slow network never stalls and auto-syncs later
+  queueableFirestoreSet("qrJoinTokens", entry.token, entry as unknown as Record<string, unknown>);
   return entry;
 }
 
@@ -96,7 +100,7 @@ export async function invalidateJoinToken(token: string): Promise<void> {
     local[token] = { ...local[token], used: true };
     writeLocalMap(TOKENS_KEY, local);
   }
-  void updateDoc(doc(firestore, "qrJoinTokens", token), { used: true }).catch(() => {});
+  queueableFirestoreUpdate("qrJoinTokens", token, { used: true });
 }
 
 export function subscribeToJoinToken(
@@ -196,7 +200,7 @@ export async function consumeAndSendJoinRequest(params: {
     if (!data || data.classId !== classId) {
       throw new Error(
         firestoreDenied
-          ? "Firestore permission denied. Publish firestore.rules in Firebase Console and sign in with a real UOL Google account."
+          ? "Unable to process request right now. Please try again."
           : "Invalid or expired QR code."
       );
     }
@@ -229,11 +233,7 @@ export async function consumeAndSendJoinRequest(params: {
   broadcastQrEvent({ type: "token-used", token, usedBy: studentEmail });
   broadcastQrEvent({ type: "requests-updated" });
 
-  try {
-    await setDoc(doc(firestore, "joinRequests", request.id), request);
-  } catch {
-    // Ignore if offline
-  }
+  queueableFirestoreSet("joinRequests", request.id, request as unknown as Record<string, unknown>);
 
   return request;
 }
@@ -310,11 +310,7 @@ export async function updateJoinRequestStatus(
     local[requestId] = { ...local[requestId], status };
     writeLocalMap(REQUESTS_KEY, local);
   }
-  try {
-    await updateDoc(doc(firestore, "joinRequests", requestId), { status });
-  } catch {
-    // Ignore
-  }
+  queueableFirestoreUpdate("joinRequests", requestId, { status });
 }
 
 export function subscribeToStudentJoinRequests(
@@ -382,6 +378,8 @@ export interface AttendanceQrToken {
   lectureNumber: number;
   subjectId?: string;
   subjectName?: string;
+  lectureTime?: string;
+  lateThresholdPercent?: number;
   createdAt: number;
   expiresAt: number;
   used: boolean;
@@ -394,6 +392,9 @@ export interface AttendanceScan {
   date: string;
   lectureNumber: number;
   subjectId?: string;
+  subjectName?: string;
+  lectureTime?: string;
+  status?: "present" | "late";
   studentName: string;
   studentEmail: string;
   createdAt: number;
@@ -406,6 +407,8 @@ export function createAttendanceQrToken(params: {
   lectureNumber: number;
   subjectId?: string;
   subjectName?: string;
+  lectureTime?: string;
+  lateThresholdPercent?: number;
 }): AttendanceQrToken {
   const now = Date.now();
   const entry: AttendanceQrToken = {
@@ -416,6 +419,10 @@ export function createAttendanceQrToken(params: {
     lectureNumber: params.lectureNumber,
     ...(params.subjectId ? { subjectId: params.subjectId } : {}),
     ...(params.subjectName ? { subjectName: params.subjectName } : {}),
+    ...(params.lectureTime ? { lectureTime: params.lectureTime } : {}),
+    ...(typeof params.lateThresholdPercent === "number"
+      ? { lateThresholdPercent: params.lateThresholdPercent }
+      : {}),
     createdAt: now,
     expiresAt: now + QR_EXPIRY_SECONDS * 1000,
     used: false,
@@ -425,7 +432,7 @@ export function createAttendanceQrToken(params: {
   local[entry.token] = entry;
   writeLocalMap(ATT_TOKENS_KEY, local);
 
-  void setDoc(doc(firestore, "qrAttendanceTokens", entry.token), entry).catch(() => {});
+  queueableFirestoreSet("qrAttendanceTokens", entry.token, entry as unknown as Record<string, unknown>);
   return entry;
 }
 
@@ -435,7 +442,7 @@ export function invalidateAttendanceQrToken(token: string): void {
     local[token] = { ...local[token], used: true };
     writeLocalMap(ATT_TOKENS_KEY, local);
   }
-  void updateDoc(doc(firestore, "qrAttendanceTokens", token), { used: true }).catch(() => {});
+  queueableFirestoreUpdate("qrAttendanceTokens", token, { used: true });
 }
 
 export function subscribeToAttendanceQrToken(
@@ -490,7 +497,10 @@ export async function consumeAttendanceQr(params: {
 }): Promise<AttendanceScan> {
   const { classId, token, studentName, studentEmail } = params;
   const now = Date.now();
-  let meta: Pick<AttendanceQrToken, "date" | "lectureNumber" | "subjectId"> = {
+  let meta: Pick<
+    AttendanceQrToken,
+    "date" | "lectureNumber" | "subjectId" | "subjectName" | "lectureTime" | "lateThresholdPercent"
+  > = {
     date: new Date().toISOString().split("T")[0],
     lectureNumber: 1,
   };
@@ -501,6 +511,23 @@ export async function consumeAttendanceQr(params: {
     const tokenRef = doc(firestore, "qrAttendanceTokens", token);
     const snap = await getDoc(tokenRef);
     if (snap.exists()) {
+      const preData = snap.data() as AttendanceQrToken | undefined;
+      if (preData && preData.classId === classId) {
+        const activeBan = await getActiveBlacklistForStudentSubject(
+          classId,
+          studentEmail,
+          preData.subjectId
+        );
+        if (activeBan) {
+          recordBlacklistLectureAbsence(
+            activeBan.id,
+            `${preData.date}_${preData.lectureNumber}`
+          );
+          throw new Error(
+            `You are blacklisted from ${activeBan.subjectName} for this lecture. Marked Absent (-2 behaviour pts).`
+          );
+        }
+      }
       usedFirestore = true;
       await runTransaction(firestore, async (tx) => {
         const currentSnap = await tx.get(tokenRef);
@@ -514,7 +541,14 @@ export async function consumeAttendanceQr(params: {
         if (now > data.expiresAt) {
           throw new Error("This QR code has expired (40s limit). Scan the new QR code.");
         }
-        meta = { date: data.date, lectureNumber: data.lectureNumber, subjectId: data.subjectId };
+        meta = {
+          date: data.date,
+          lectureNumber: data.lectureNumber,
+          subjectId: data.subjectId,
+          subjectName: data.subjectName,
+          lectureTime: data.lectureTime,
+          lateThresholdPercent: data.lateThresholdPercent,
+        };
         tx.update(tokenRef, { used: true, usedBy: studentEmail });
       });
     }
@@ -531,7 +565,7 @@ export async function consumeAttendanceQr(params: {
     if (!data || data.classId !== classId) {
       throw new Error(
         firestoreDenied
-          ? "Firestore permission denied. Publish firestore.rules in Firebase Console."
+          ? "Unable to process attendance right now. Please try again."
           : "Invalid or expired attendance QR code."
       );
     }
@@ -541,10 +575,35 @@ export async function consumeAttendanceQr(params: {
     if (now > data.expiresAt) {
       throw new Error("This QR code has expired (40s limit). Scan the new QR code.");
     }
-    meta = { date: data.date, lectureNumber: data.lectureNumber, subjectId: data.subjectId };
+    const activeBan = await getActiveBlacklistForStudentSubject(
+      classId,
+      studentEmail,
+      data.subjectId
+    );
+    if (activeBan) {
+      recordBlacklistLectureAbsence(activeBan.id, `${data.date}_${data.lectureNumber}`);
+      throw new Error(
+        `You are blacklisted from ${activeBan.subjectName} for this lecture. Marked Absent (-2 behaviour pts).`
+      );
+    }
+    meta = {
+      date: data.date,
+      lectureNumber: data.lectureNumber,
+      subjectId: data.subjectId,
+      subjectName: data.subjectName,
+      lectureTime: data.lectureTime,
+      lateThresholdPercent: data.lateThresholdPercent,
+    };
     localTokens[token] = { ...data, used: true, usedBy: studentEmail };
     writeLocalMap(ATT_TOKENS_KEY, localTokens);
   }
+
+  const attendanceStatus = computeAttendanceStatusFromLectureTime(
+    meta.date,
+    meta.lectureTime,
+    now,
+    meta.lateThresholdPercent
+  );
 
   const scan: AttendanceScan = {
     id: crypto.randomUUID(),
@@ -552,6 +611,9 @@ export async function consumeAttendanceQr(params: {
     date: meta.date,
     lectureNumber: meta.lectureNumber,
     ...(meta.subjectId ? { subjectId: meta.subjectId } : {}),
+    ...(meta.subjectName ? { subjectName: meta.subjectName } : {}),
+    ...(meta.lectureTime ? { lectureTime: meta.lectureTime } : {}),
+    status: attendanceStatus,
     studentName: studentName.trim(),
     studentEmail: studentEmail.trim().toLowerCase(),
     createdAt: now,
@@ -563,20 +625,17 @@ export async function consumeAttendanceQr(params: {
   broadcastQrEvent({ type: "att-token-used", token, usedBy: studentEmail });
   broadcastQrEvent({ type: "att-scans-updated" });
 
-  void setDoc(doc(firestore, "attendanceScans", scan.id), scan).catch(() => {});
+  queueableFirestoreSet("attendanceScans", scan.id, scan as unknown as Record<string, unknown>);
   return scan;
 }
 
-export function subscribeToAttendanceScans(
-  classId: string,
-  date: string,
-  lectureNumber: number,
+function subscribeToAttendanceScanQuery(
+  filterLocal: (scan: AttendanceScan) => boolean,
+  constraints: ReturnType<typeof where>[],
   callback: (scans: AttendanceScan[]) => void
 ): () => void {
   const getLocal = () =>
-    Object.values(readLocalMap<AttendanceScan>(ATT_SCANS_KEY)).filter(
-      (s) => s.classId === classId && s.date === date && s.lectureNumber === lectureNumber
-    );
+    Object.values(readLocalMap<AttendanceScan>(ATT_SCANS_KEY)).filter(filterLocal);
 
   const emitMerged = (remote: AttendanceScan[] = []) => {
     const merged = new Map<string, AttendanceScan>();
@@ -603,12 +662,7 @@ export function subscribeToAttendanceScans(
 
   let unsubFirestore = () => {};
   try {
-    const q = query(
-      collection(firestore, "attendanceScans"),
-      where("classId", "==", classId),
-      where("date", "==", date),
-      where("lectureNumber", "==", lectureNumber)
-    );
+    const q = query(collection(firestore, "attendanceScans"), ...constraints);
     unsubFirestore = onSnapshot(
       q,
       (snapshot) => {
@@ -626,4 +680,37 @@ export function subscribeToAttendanceScans(
     ch?.close();
     unsubFirestore();
   };
+}
+
+export function subscribeToAttendanceScans(
+  classId: string,
+  date: string,
+  lectureNumber: number,
+  callback: (scans: AttendanceScan[]) => void
+): () => void {
+  return subscribeToAttendanceScanQuery(
+    (s) => s.classId === classId && s.date === date && s.lectureNumber === lectureNumber,
+    [
+      where("classId", "==", classId),
+      where("date", "==", date),
+      where("lectureNumber", "==", lectureNumber),
+    ],
+    callback
+  );
+}
+
+/**
+ * Subscribe to all QR attendance scans for a specific student inside a class.
+ */
+export function subscribeToStudentAttendanceScans(
+  classId: string,
+  studentEmail: string,
+  callback: (scans: AttendanceScan[]) => void
+): () => void {
+  const normalizedEmail = studentEmail.trim().toLowerCase();
+  return subscribeToAttendanceScanQuery(
+    (s) => s.classId === classId && s.studentEmail.toLowerCase() === normalizedEmail,
+    [where("classId", "==", classId), where("studentEmail", "==", normalizedEmail)],
+    callback
+  );
 }

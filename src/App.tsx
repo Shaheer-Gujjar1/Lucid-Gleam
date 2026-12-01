@@ -6,10 +6,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AppLayout } from "./components/layout/AppLayout";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
+import { startOfflineSyncListener } from "./lib/offlineSyncQueue";
 
 // Lazy load page components for code-splitting
 const LoginPage = lazy(() => import("./pages/LoginPage"));
 const StudentPortalPage = lazy(() => import("./pages/StudentPortalPage"));
+const StudentClassPage = lazy(() => import("./pages/StudentClassPage"));
 const JoinClassPage = lazy(() => import("./pages/JoinClassPage"));
 const AdminPortalPage = lazy(() => import("./pages/AdminPortalPage"));
 const InstitutesPage = lazy(() => import("./pages/InstitutesPage"));
@@ -57,7 +59,9 @@ function AppRoutes() {
     return (
       <Suspense fallback={<PageLoader />}>
         <Routes>
-          <Route path="*" element={<LoginPage />} />
+          <Route path="/" element={<LoginPage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>
     );
@@ -70,9 +74,12 @@ function AppRoutes() {
           {profile.role === "student" ? (
             <>
               <Route path="/" element={<StudentPortalPage />} />
+              <Route path="/class/:classId" element={<StudentClassPage />} />
               <Route path="/join" element={<JoinClassPage />} />
               <Route path="/settings" element={<SettingsPage />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
+              <Route path="/robots.txt" element={<NotFound />} />
+              <Route path="/sitemap.xml" element={<NotFound />} />
+              <Route path="*" element={<NotFound />} />
             </>
           ) : (
             <>
@@ -85,6 +92,8 @@ function AppRoutes() {
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/files" element={<FilesPage />} />
               <Route path="/reminders" element={<RemindersPage />} />
+              <Route path="/robots.txt" element={<NotFound />} />
+              <Route path="/sitemap.xml" element={<NotFound />} />
             </>
           )}
         </Route>
@@ -97,6 +106,7 @@ function AppRoutes() {
 const App = () => {
   useEffect(() => {
     applyPersistedSettings();
+    return startOfflineSyncListener();
   }, []);
 
   return (

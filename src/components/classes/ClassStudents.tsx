@@ -21,7 +21,15 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { QrCode, Pencil, Trash2, Upload, Search, RefreshCw, Check, X } from "lucide-react";
+import { QrCode, Pencil, Trash2, Upload, Search, RefreshCw, Check, X, AlertTriangle, Ban, ShieldCheck } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
 import {
@@ -30,9 +38,15 @@ import {
   addStudent,
   updateStudent,
   deleteStudent,
+  ClassSubject,
   Student,
 } from "@/lib/db";
-import { getDuplicateNameStudentIds, getStudentDisplayName, isDuplicateStudent } from "@/lib/studentUtils";
+import {
+  extractStudentSapId,
+  getDuplicateNameStudentIds,
+  getStudentDisplayName,
+  isDuplicateStudent,
+} from "@/lib/studentUtils";
 import {
   QR_EXPIRY_SECONDS,
   QrJoinToken,
@@ -43,6 +57,13 @@ import {
   subscribeToClassJoinRequests,
   updateJoinRequestStatus,
 } from "@/lib/qrEnrollment";
+import {
+  StudentBlacklist,
+  createStudentBlacklist,
+  liftStudentBlacklist,
+  publishStudentNotification,
+  subscribeToClassBlacklists,
+} from "@/lib/studentNotificationsAndBlacklist";
 
 interface ClassStudentsProps {
   classId: string;
@@ -51,7 +72,15 @@ interface ClassStudentsProps {
 
 export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
   const [className, setClassName] = useState("Class");
+  const [subjects, setSubjects] = useState<ClassSubject[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
+  const [blacklists, setBlacklists] = useState<StudentBlacklist[]>([]);
+  const [warningStudent, setWarningStudent] = useState<Student | null>(null);
+  const [warningMessage, setWarningMessage] = useState("");
+  const [blacklistStudent, setBlacklistStudent] = useState<Student | null>(null);
+  const [blacklistSubjectId, setBlacklistSubjectId] = useState("__general__");
+  const [blacklistLectures, setBlacklistLectures] = useState("1");
+  const [blacklistReason, setBlacklistReason] = useState("");
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [isQrDialogOpen, setIsQrDialogOpen] = useState(false);
@@ -81,13 +110,18 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
     const [data, cls] = await Promise.all([getStudentsByClass(classId), getClass(classId)]);
     setStudents(data);
     if (cls?.name) setClassName(cls.name);
+    setSubjects(cls?.subjects ?? []);
     setLoading(false);
   }, [classId]);
 
   useEffect(() => {
     loadStudents();
     const unsubRequests = subscribeToClassJoinRequests(classId, setJoinRequests);
-    return unsubRequests;
+    const unsubBlacklists = subscribeToClassBlacklists(classId, setBlacklists);
+    return () => {
+      unsubRequests();
+      unsubBlacklists();
+    };
   }, [classId, loadStudents]);
 
   const generateFreshQr = useCallback(
@@ -146,9 +180,10 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
   }, [isQrDialogOpen, activeQr, generateFreshQr]);
 
   const handleApproveRequest = async (req: JoinRequest) => {
+    const resolvedRollNumber = req.rollNumber?.trim() || extractStudentSapId(req.studentEmail);
     const duplicateCheck = isDuplicateStudent(
       req.studentName,
-      req.rollNumber,
+      resolvedRollNumber,
       classId,
       students
     );
@@ -161,7 +196,7 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
       classId,
       name: req.studentName,
       email: req.studentEmail,
-      rollNumber: req.rollNumber,
+      rollNumber: resolvedRollNumber,
       photo: req.studentPhoto,
     });
     await updateJoinRequestStatus(req.id, "approved");
@@ -357,7 +392,15 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
         </Card>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {filteredStudents.map((student) => (
+          {filteredStudents.map((student) => {
+            const studentBans = blacklists.filter(
+              (b) =>
+                b.active &&
+                b.consumedLectureKeys.length < b.totalLectures &&
+                (b.studentId === student.id ||
+                  (student.email && b.studentEmail.toLowerCase() === student.email.toLowerCase()))
+            );
+            return (
             <Card key={student.id} className="group hover-lift">
               <CardContent className="p-5">
                 <div className="flex items-start gap-3.5">
@@ -384,7 +427,62 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
                     )}
                   </div>
                 </div>
-                <div className="mt-4 flex justify-end gap-1.5 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100">
+                {studentBans.length > 0 && (
+                  <div className="mt-3 space-y-1.5">
+                    {studentBans.map((ban) => (
+                      <div
+                        key={ban.id}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-[11px]"
+                      >
+                        <span className="text-destructive font-medium truncate">
+                          Banned: {ban.subjectName} ({ban.consumedLectureKeys.length}/{ban.totalLectures} lec)
+                        </span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-6 px-2 text-[10px] gap-1 shrink-0"
+                          onClick={() => {
+                            liftStudentBlacklist(ban.id, className);
+                            toast.success(`Allowed ${student.name} back in ${ban.subjectName}`);
+                          }}
+                        >
+                          <ShieldCheck className="h-3 w-3" />
+                          Allow Back
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="mt-4 flex justify-end gap-1 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 text-amber-600 dark:text-amber-400"
+                    onClick={() => {
+                      setWarningStudent(student);
+                      setWarningMessage("");
+                    }}
+                    title="Send Warning"
+                    aria-label="Send warning"
+                  >
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 text-destructive"
+                    onClick={() => {
+                      setBlacklistStudent(student);
+                      setBlacklistSubjectId(subjects[0]?.id ?? "__general__");
+                      setBlacklistLectures("1");
+                      setBlacklistReason("");
+                    }}
+                    title="Blacklist from Subject (1-4 Lectures)"
+                    aria-label="Blacklist student"
+                  >
+                    <Ban className="h-3.5 w-3.5" />
+                  </Button>
                   <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleEdit(student)} aria-label="Edit student">
                     <Pencil className="h-3.5 w-3.5" />
                   </Button>
@@ -394,7 +492,8 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
                 </div>
               </CardContent>
             </Card>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -512,6 +611,156 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Send Warning Dialog */}
+      <Dialog open={!!warningStudent} onOpenChange={(open) => !open && setWarningStudent(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5 text-amber-500" />
+              Send Warning to {warningStudent?.name}
+            </DialogTitle>
+          </DialogHeader>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!warningStudent?.email) {
+                toast.error("Student email is required to deliver notifications.");
+                return;
+              }
+              if (!warningMessage.trim()) {
+                toast.error("Please enter a warning message.");
+                return;
+              }
+              publishStudentNotification({
+                classId,
+                className,
+                studentEmail: warningStudent.email,
+                kind: "warning",
+                title: `Warning · ${className}`,
+                message: warningMessage.trim(),
+              });
+              toast.success(`Warning sent to ${warningStudent.name}`);
+              setWarningStudent(null);
+              setWarningMessage("");
+            }}
+            className="space-y-4"
+          >
+            <div className="space-y-2">
+              <Label htmlFor="warning-msg">Warning Message *</Label>
+              <Textarea
+                id="warning-msg"
+                rows={3}
+                value={warningMessage}
+                onChange={(e) => setWarningMessage(e.target.value)}
+                placeholder="Write a clear warning or notice for this student..."
+                required
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setWarningStudent(null)}>
+                Cancel
+              </Button>
+              <Button type="submit">Send Warning</Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Subject Blacklist Dialog */}
+      <Dialog open={!!blacklistStudent} onOpenChange={(open) => !open && setBlacklistStudent(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <Ban className="h-5 w-5" />
+              Blacklist {blacklistStudent?.name}
+            </DialogTitle>
+          </DialogHeader>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!blacklistStudent?.email) {
+                toast.error("Student email is required for blacklist enforcement.");
+                return;
+              }
+              const sub = subjects.find((s) => s.id === blacklistSubjectId);
+              createStudentBlacklist({
+                classId,
+                className,
+                studentId: blacklistStudent.id,
+                studentEmail: blacklistStudent.email,
+                studentName: blacklistStudent.name,
+                subjectId: sub?.id ?? "__general__",
+                subjectName: sub?.name ?? "General Lecture",
+                totalLectures: Number(blacklistLectures) || 1,
+                reason: blacklistReason.trim() || undefined,
+              });
+              toast.success(
+                `${blacklistStudent.name} blacklisted from ${sub?.name ?? "General Lecture"} for ${blacklistLectures} lecture(s)`
+              );
+              setBlacklistStudent(null);
+            }}
+            className="space-y-4"
+          >
+            <div className="space-y-2">
+              <Label>Subject</Label>
+              <Select value={blacklistSubjectId} onValueChange={setBlacklistSubjectId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select subject" />
+                </SelectTrigger>
+                <SelectContent>
+                  {subjects.length > 0 ? (
+                    subjects.map((sub) => (
+                      <SelectItem key={sub.id} value={sub.id}>
+                        {sub.name}
+                      </SelectItem>
+                    ))
+                  ) : (
+                    <SelectItem value="__general__">General Lecture (All)</SelectItem>
+                  )}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Ban Duration (Next 1–4 Lectures)</Label>
+              <Select value={blacklistLectures} onValueChange={setBlacklistLectures}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="1">Next 1 Lecture</SelectItem>
+                  <SelectItem value="2">Next 2 Lectures</SelectItem>
+                  <SelectItem value="3">Next 3 Lectures</SelectItem>
+                  <SelectItem value="4">Next 4 Lectures</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-[11px] text-muted-foreground">
+                Attendance QR will be rejected, student will be marked Absent (-2 behaviour pts/lecture), and you can lift the ban early at any time.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="ban-reason">Reason (optional)</Label>
+              <Input
+                id="ban-reason"
+                value={blacklistReason}
+                onChange={(e) => setBlacklistReason(e.target.value)}
+                placeholder="e.g. Repeated disruption during lecture"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setBlacklistStudent(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="destructive">
+                Confirm Blacklist
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

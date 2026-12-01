@@ -6,9 +6,15 @@ import { CustomGradingScales } from "@/components/classes/CustomGradingScales";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
-import { getExcusedAsPresent, setExcusedAsPresent } from "@/lib/marksBudget";
+import {
+  getExcusedAsPresent,
+  setExcusedAsPresent,
+  getLateThresholdPercent,
+  setLateThresholdPercent,
+} from "@/lib/marksBudget";
 export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState("general");
 
@@ -34,6 +40,7 @@ export default function SettingsPage() {
     return saved !== "false"; // default true
   });
   const [excusedAsPresent, setExcusedAsPresentState] = useState(() => getExcusedAsPresent());
+  const [lateThresholdPercent, setLateThresholdState] = useState(() => getLateThresholdPercent());
 
   // Apply dark mode
   useEffect(() => {
@@ -144,6 +151,33 @@ export default function SettingsPage() {
                     toast.success(checked ? "Excused now counts as Present across all classes" : "Excused now counts as Absent across all classes");
                   }}
                 />
+              </div>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between pt-2 border-t border-border/60">
+                <div className="space-y-0.5">
+                  <Label htmlFor="late-threshold" className="text-sm font-medium">
+                    Late Attendance Threshold (%)
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    Mark QR attendance as Late (-1 behaviour pt, still Present) after {lateThresholdPercent}% of lecture time has elapsed.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Input
+                    id="late-threshold"
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={lateThresholdPercent}
+                    onChange={(e) => {
+                      const val = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+                      setLateThresholdState(val);
+                      setLateThresholdPercent(val);
+                    }}
+                    className="w-20 font-mono text-right"
+                  />
+                  <span className="text-xs font-medium text-muted-foreground">%</span>
+                </div>
               </div>
             </CardContent>
           </Card>

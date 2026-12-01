@@ -1,19 +1,24 @@
 import { AppSidebar } from "./AppSidebar";
 import { Footer } from "./Footer";
 import { Outlet, useNavigate, useLocation } from "react-router-dom";
-import { GraduationCap, Bell, Search, User, AlertTriangle, Clock, Calendar, CheckCheck, Menu } from "lucide-react";
+import { GraduationCap, Bell, Search, User, AlertTriangle, Clock, Calendar, CheckCheck, Menu, Ban } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { getAllClasses, getAllStudents, getAllTasks, Class, Student } from "@/lib/db";
 import { subscribeToDataChanges } from "@/lib/dataEvents";
 import { differenceInDays, isPast, isToday, isTomorrow } from "date-fns";
 import { getDismissedNotifications, dismissAllNotifications, dismissNotification } from "@/lib/notificationStore";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
+import { subscribeToStudentJoinRequests } from "@/lib/qrEnrollment";
+import {
+  StudentNotification,
+  subscribeToStudentNotifications,
+} from "@/lib/studentNotificationsAndBlacklist";
 
 interface NotificationItem {
   id: string;
@@ -21,7 +26,7 @@ interface NotificationItem {
   title: string;
   description: string;
   time: string;
-  type: "overdue" | "today" | "tomorrow" | "upcoming";
+  type: "overdue" | "today" | "tomorrow" | "upcoming" | "warning" | "blacklist" | "task";
   isRead: boolean;
 }
 
@@ -34,7 +39,11 @@ export function AppLayout() {
   const [classes, setClasses] = useState<Class[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [studentNotifs, setStudentNotifs] = useState<StudentNotification[]>([]);
+  const [enrolledClassIds, setEnrolledClassIds] = useState<string[]>([]);
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(new Set());
+  const sessionStartedAtRef = useRef<number>(Date.now());
+  const seenNotifIdsRef = useRef<Set<string>>(new Set());
   const [isDark, setIsDark] = useState(() => document.documentElement.classList.contains("dark"));
 
   const toggleTheme = () => {
@@ -57,6 +66,48 @@ export function AppLayout() {
     return unsubscribe;
   }, []);
 
+  useEffect(() => {
+    if (profile?.role !== "student" || !profile.email) {
+      setStudentNotifs([]);
+      return;
+    }
+    const emailLower = profile.email.toLowerCase();
+    const dbClassIds = students
+      .filter(
+        (s) =>
+          s.email?.toLowerCase() === emailLower ||
+          s.name.toLowerCase() === profile.displayName.toLowerCase()
+      )
+      .map((s) => s.classId);
+
+    const unsubReqs = subscribeToStudentJoinRequests(profile.email, (reqs) => {
+      const approvedIds = reqs.filter((r) => r.status === "approved").map((r) => r.classId);
+      setEnrolledClassIds(Array.from(new Set([...dbClassIds, ...approvedIds])));
+    });
+    return unsubReqs;
+  }, [profile, students]);
+
+  useEffect(() => {
+    if (profile?.role !== "student" || !profile.email) return;
+    return subscribeToStudentNotifications(profile.email, enrolledClassIds, (notifs) => {
+      setStudentNotifs(notifs);
+      const dismissed = getDismissedNotifications();
+      for (const n of notifs) {
+        if (seenNotifIdsRef.current.has(n.id)) continue;
+        seenNotifIdsRef.current.add(n.id);
+        if (n.createdAt >= sessionStartedAtRef.current && !dismissed.has(n.id)) {
+          if (n.kind === "blacklist") {
+            toast.error(n.title, { description: n.message });
+          } else if (n.kind === "warning") {
+            toast.warning(n.title, { description: n.message });
+          } else {
+            toast.info(n.title, { description: n.message });
+          }
+        }
+      }
+    });
+  }, [profile, enrolledClassIds]);
+
   async function loadData() {
     const currentDismissed = getDismissedNotifications();
     setDismissedIds(currentDismissed);
@@ -72,7 +123,7 @@ export function AppLayout() {
     const now = new Date();
     const taskNotifications: NotificationItem[] = tasksData
       .filter((task) => task.dueDate)
-      .map((task) => {
+      .map((task): NotificationItem | null => {
         const dueDate = new Date(task.dueDate!);
         const daysUntil = differenceInDays(dueDate, now);
         let type: NotificationItem["type"];
@@ -105,15 +156,15 @@ export function AppLayout() {
       })
       .filter((n): n is NotificationItem => n !== null)
       .sort((a, b) => {
-        const order = { overdue: 0, today: 1, tomorrow: 2, upcoming: 3 };
-        return order[a.type] - order[b.type];
+        const order: Record<string, number> = { overdue: 0, today: 1, tomorrow: 2, upcoming: 3 };
+        return (order[a.type] ?? 4) - (order[b.type] ?? 4);
       })
       .slice(0, 10);
     setNotifications(taskNotifications);
   }
 
   const handleMarkAllAsRead = () => {
-    const unreadIds = notifications.filter((n) => !n.isRead).map((n) => n.id);
+    const unreadIds = displayedNotifications.filter((n) => !n.isRead).map((n) => n.id);
     if (unreadIds.length === 0) {
       toast.info("All notifications are already read");
       return;
@@ -138,7 +189,10 @@ export function AppLayout() {
   const getNotificationIcon = (type: NotificationItem["type"]) => {
     switch (type) {
       case "overdue":
+      case "warning":
         return <AlertTriangle className="h-4 w-4 text-destructive" />;
+      case "blacklist":
+        return <Ban className="h-4 w-4 text-destructive" />;
       case "today":
         return <Bell className="h-4 w-4 text-chart-4" />;
       case "tomorrow":
@@ -158,8 +212,23 @@ export function AppLayout() {
     return "OVERVIEW";
   };
 
-  const unreadCount = notifications.filter(
-    (n) => !n.isRead && (n.type === "overdue" || n.type === "today")
+  const displayedNotifications: NotificationItem[] =
+    profile?.role === "student"
+      ? studentNotifs.slice(0, 15).map((n) => ({
+          id: n.id,
+          classId: n.classId,
+          title: n.title,
+          description: n.message,
+          time: n.dueDate ? `Due ${n.dueDate}` : new Date(n.createdAt).toLocaleDateString(),
+          type: n.kind,
+          isRead: dismissedIds.has(n.id),
+        }))
+      : notifications;
+
+  const unreadCount = displayedNotifications.filter(
+    (n) =>
+      !n.isRead &&
+      (profile?.role === "student" || n.type === "overdue" || n.type === "today")
   ).length;
 
   return (
@@ -167,9 +236,9 @@ export function AppLayout() {
       <AppSidebar isDark={isDark} onToggleTheme={toggleTheme} />
 
       <div className="flex-1 flex flex-col min-w-0 min-h-screen">
-        {/* Slim Editorial Topbar */}
-        <header className="sticky top-0 z-30 h-16 border-b border-border/70 bg-background/85 backdrop-blur-md">
-          <div className="h-full max-w-[1320px] mx-auto flex items-center justify-between gap-4 px-5 sm:px-10">
+        {/* Floating Editorial Topbar */}
+        <header className="sticky top-3 z-30 h-14 mx-4 sm:mx-8 mt-3 rounded-2xl border border-border/80 bg-card/85 backdrop-blur-md shadow-sm">
+          <div className="h-full max-w-[1320px] mx-auto flex items-center justify-between gap-4 px-4 sm:px-6">
             <div className="flex items-center gap-3">
               {/* Mobile Menu Drawer */}
               <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
@@ -238,8 +307,10 @@ export function AppLayout() {
                 <PopoverContent className="w-[calc(100vw-2rem)] sm:w-80 max-w-80 bg-popover border-border shadow-lg" align="end">
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
-                      <h4 className="font-semibold text-foreground text-sm">Upcoming Deadlines</h4>
-                      {notifications.some((n) => !n.isRead) && (
+                      <h4 className="font-semibold text-foreground text-sm">
+                        {profile?.role === "student" ? "Notifications" : "Upcoming Deadlines"}
+                      </h4>
+                      {displayedNotifications.some((n) => !n.isRead) && (
                         <Button
                           variant="ghost"
                           size="sm"
@@ -254,11 +325,13 @@ export function AppLayout() {
                         </Button>
                       )}
                     </div>
-                    {notifications.length === 0 ? (
-                      <p className="text-sm text-muted-foreground py-4 text-center">No upcoming deadlines</p>
+                    {displayedNotifications.length === 0 ? (
+                      <p className="text-sm text-muted-foreground py-4 text-center">
+                        {profile?.role === "student" ? "No notifications yet" : "No upcoming deadlines"}
+                      </p>
                     ) : (
                       <div className="space-y-2 max-h-80 overflow-y-auto">
-                        {notifications.map((notification) => (
+                        {displayedNotifications.map((notification) => (
                           <div
                             key={notification.id}
                             className={`flex items-start gap-3 p-2 rounded-xl hover:bg-muted/60 cursor-pointer transition-colors ${notification.isRead ? "opacity-60" : ""
@@ -270,6 +343,10 @@ export function AppLayout() {
                                 setNotifications((prev) =>
                                   prev.map((n) => (n.id === notification.id ? { ...n, isRead: true } : n))
                                 );
+                              }
+                              if (profile?.role === "student") {
+                                navigate(`/class/${notification.classId}`);
+                                return;
                               }
                               const cls = classes.find((c) => c.id === notification.classId);
                               if (cls) {
@@ -283,7 +360,16 @@ export function AppLayout() {
                                 {notification.title}
                               </p>
                               <p className="text-xs text-muted-foreground">{notification.description}</p>
-                              <Badge variant={notification.type === "overdue" ? "destructive" : "secondary"} className="text-[11px] mt-1">
+                              <Badge
+                                variant={
+                                  notification.type === "overdue" ||
+                                  notification.type === "warning" ||
+                                  notification.type === "blacklist"
+                                    ? "destructive"
+                                    : "secondary"
+                                }
+                                className="text-[11px] mt-1"
+                              >
                                 {notification.time}
                               </Badge>
                             </div>
@@ -292,9 +378,11 @@ export function AppLayout() {
                         ))}
                       </div>
                     )}
-                    <Button variant="outline" size="sm" className="w-full" onClick={() => navigate("/reminders")}>
-                      View all reminders
-                    </Button>
+                    {profile?.role !== "student" && (
+                      <Button variant="outline" size="sm" className="w-full" onClick={() => navigate("/reminders")}>
+                        View all reminders
+                      </Button>
+                    )}
                   </div>
                 </PopoverContent>
               </Popover>

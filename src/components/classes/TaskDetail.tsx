@@ -58,6 +58,7 @@ import {
   upsertGrade,
   deleteGrade,
 } from "@/lib/db";
+import { removeSyncedGrade, syncGradeToStudent } from "@/lib/taskGradeSync";
 import { getDuplicateNameStudentIds, getStudentDisplayName } from "@/lib/studentUtils";
 
 interface TaskDetailProps {
@@ -273,13 +274,27 @@ export function TaskDetail({ task, classId, onBack, onDataChange }: TaskDetailPr
     setSaving(prev => ({ ...prev, [studentId]: true }));
 
     try {
+      const targetStudent = students.find((s) => s.id === studentId);
       if (score !== undefined) {
-        await upsertGrade(studentId, task.id, score);
+        const savedGrade = await upsertGrade(studentId, task.id, score);
+        if (targetStudent) {
+          syncGradeToStudent({
+            classId,
+            taskId: task.id,
+            studentId,
+            studentEmail: targetStudent.email,
+            studentName: targetStudent.name,
+            grade: savedGrade,
+          });
+        }
         toast.success("Grade saved");
       } else {
         const existingGrade = grades.find(g => g.studentId === studentId);
         if (existingGrade) {
           await deleteGrade(existingGrade.id);
+          if (targetStudent) {
+            removeSyncedGrade(task.id, targetStudent.email, targetStudent.name);
+          }
           toast.success("Grade removed");
         }
       }
@@ -313,7 +328,15 @@ export function TaskDetail({ task, classId, onBack, onDataChange }: TaskDetailPr
     }
 
     for (const student of ungradedStudents) {
-      await upsertGrade(student.id, task.id, score);
+      const savedGrade = await upsertGrade(student.id, task.id, score);
+      syncGradeToStudent({
+        classId,
+        taskId: task.id,
+        studentId: student.id,
+        studentEmail: student.email,
+        studentName: student.name,
+        grade: savedGrade,
+      });
     }
     toast.success(`Graded ${ungradedStudents.length} students with ${score}/${task.maxScore}`);
     loadData();
