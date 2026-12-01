@@ -30,6 +30,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { ChevronLeft, ChevronRight, Calendar, Clock, BookOpen, Plus, AlertCircle, Save, Search } from "lucide-react";
 import { toast } from "sonner";
+import { emitDataChange } from "@/lib/dataEvents";
 import {
   Student,
   Attendance,
@@ -244,6 +245,7 @@ export function ClassAttendance({ classId }: ClassAttendanceProps) {
       
       setSavedAttendance({ ...attendance });
       setIsSaved(true);
+      emitDataChange("attendance", "update", classId);
       toast.success("Attendance saved successfully");
     } catch (error) {
       toast.error("Failed to save attendance");
@@ -319,6 +321,12 @@ export function ClassAttendance({ classId }: ClassAttendanceProps) {
       return `${period.startTime} - ${period.endTime}`;
     }
     return "";
+  };
+
+  const getLectureSubjectName = (lectureNum: number): string => {
+    const subjectId = lecturePeriods[lectureNum - 1]?.subjectId;
+    if (!subjectId) return "";
+    return subjects.find((s) => s.id === subjectId)?.name || "";
   };
 
   if (loading) {
@@ -435,21 +443,26 @@ export function ClassAttendance({ classId }: ClassAttendanceProps) {
                 value={String(selectedLecture)}
                 onValueChange={(v) => handleLectureChange(Number(v))}
               >
-                <SelectTrigger className="w-[180px]">
-                  <SelectValue placeholder="Lecture" />
+                <SelectTrigger className="w-[220px] sm:w-[260px]">
+                  <SelectValue placeholder="Select lecture" />
                 </SelectTrigger>
                 <SelectContent>
-                  {Array.from({ length: lectureCount }, (_, i) => i + 1).map((num) => (
-                    <SelectItem key={num} value={String(num)}>
-                      <div className="flex items-center gap-2">
-                        <span className="shrink-0">Lecture {num}</span>
-                        {existingLectures.includes(num) && <span className="text-chart-1 shrink-0">✓</span>}
-                        <span className="text-xs text-muted-foreground truncate hidden sm:inline">
-                          {getLectureTimeDisplay(num)}
-                        </span>
-                      </div>
-                    </SelectItem>
-                  ))}
+                  {Array.from({ length: lectureCount }, (_, i) => i + 1).map((num) => {
+                    const subjectName = getLectureSubjectName(num);
+                    return (
+                      <SelectItem key={num} value={String(num)}>
+                        <div className="flex items-center gap-2">
+                          <span className="shrink-0">
+                            Lecture {num}{subjectName ? ` · ${subjectName}` : ""}
+                          </span>
+                          {existingLectures.includes(num) && <span className="text-chart-1 shrink-0">✓</span>}
+                          <span className="text-xs text-muted-foreground truncate hidden sm:inline">
+                            {getLectureTimeDisplay(num)}
+                          </span>
+                        </div>
+                      </SelectItem>
+                    );
+                  })}
                 </SelectContent>
               </Select>
             </div>
@@ -490,6 +503,9 @@ export function ClassAttendance({ classId }: ClassAttendanceProps) {
             New Lecture
           </Button>
         </div>
+        <p className="text-[11px] text-muted-foreground">
+          Late counts as Present (-1 behaviour pt). Excused policy can be changed in Settings.
+        </p>
       </div>
 
       {/* Stats */}

@@ -1,8 +1,8 @@
-# Lucid Gleam
+# Mark Me
 
-Lucid Gleam is a modern classroom and academic operations platform built for teachers, tutors, and education teams who want to manage their classes with less friction and more clarity.
+Mark Me is a modern classroom and academic operations platform built for teachers, tutors, and education teams who want to manage their classes with less friction and more clarity.
 
-From institute setup to student tracking, attendance, grading, behavior analytics, task reminders, and file organization, Lucid Gleam brings the entire academic workflow into one focused dashboard.
+From institute setup to student tracking, attendance, grading, behavior analytics, task reminders, and file organization, Mark Me brings the entire academic workflow into one focused dashboard.
 
 Built as a sleek, local-first web app, it helps educators stay organized without the clutter of disconnected tools, spreadsheets, and manual recordkeeping.
 
@@ -10,11 +10,11 @@ Live app: https://lucid-gleam.netlify.app
 
 ---
 
-## Why schools and teachers choose Lucid Gleam
+## Why schools and teachers choose Mark Me
 
 Teaching is not just instruction; it is planning, tracking, feedback, performance review, and operational coordination.
 
-Lucid Gleam is designed to simplify that entire rhythm:
+Mark Me is designed to simplify that entire rhythm:
 
 - Manage multiple institutes and classes in one place
 - Keep student records organized and searchable
@@ -25,7 +25,7 @@ Lucid Gleam is designed to simplify that entire rhythm:
 - Store academic resources and teaching files centrally
 - Stay on top of deadlines with reminder notifications
 
-Whether you are running a tuition center, academy, school department, or a small teaching business, Lucid Gleam gives you a clear command center for class operations.
+Whether you are running a tuition center, academy, school department, or a small teaching business, Mark Me gives you a clear command center for class operations.
 
 ---
 
@@ -102,7 +102,7 @@ Whether you are running a tuition center, academy, school department, or a small
 
 ## App experience
 
-Lucid Gleam is intentionally designed around a teacher-first workflow:
+Mark Me is intentionally designed around a teacher-first workflow:
 
 - Clean and focused interface
 - Fast navigation between institutes and classes
@@ -116,7 +116,7 @@ The app balances utility and visual clarity, allowing educators to focus on stud
 
 ## Technology stack
 
-Lucid Gleam is built with a modern frontend stack:
+Mark Me is built with a modern frontend stack:
 
 - React 18
 - TypeScript
@@ -132,7 +132,7 @@ This combination results in a responsive, fast, and maintainable application opt
 
 ## Product architecture
 
-Lucid Gleam is organized around a simple academic model:
+Mark Me is organized around a simple academic model:
 
 - Institute = the top-level school or organization
 - Class = the teaching group within the institute
@@ -183,13 +183,13 @@ npm run preview
 
 Classrooms generate a lot of operational data: attendance, tasks, marks, student behavior, and documentation. Without a system in place, it becomes difficult to keep all of it organized and actionable.
 
-Lucid Gleam addresses that challenge by combining the essentials of classroom operations into one streamlined platform. It is built to reduce manual admin work, improve visibility, and help educators make better decisions based on real data.
+Mark Me addresses that challenge by combining the essentials of classroom operations into one streamlined platform. It is built to reduce manual admin work, improve visibility, and help educators make better decisions based on real data.
 
 ---
 
 ## Best suited for
 
-Lucid Gleam is ideal for:
+Mark Me is ideal for:
 
 - Schools and education institutions
 - Private tutoring centers
@@ -201,7 +201,7 @@ Lucid Gleam is ideal for:
 
 ## Project vision
 
-The goal behind Lucid Gleam is simple: make classroom management feel structured, intelligent, and stress-free.
+The goal behind Mark Me is simple: make classroom management feel structured, intelligent, and stress-free.
 
 Instead of forcing educators to work across scattered spreadsheets, notes, and disconnected tools, the platform provides one modern workflow for managing academic operations from start to finish.
 
@@ -215,10 +215,10 @@ This project is currently maintained as a personal educational application and d
 
 ## Final note
 
-Lucid Gleam is more than a classroom app; it is a teacher operating system for daily academic management.
+Mark Me is more than a classroom app; it is a teacher operating system for daily academic management.
 
 It is designed to help educators stay organized, responsive, and informed across every part of the teaching workflow.
 
 ---
 
-Lucid Gleam — clearer classrooms, smarter teaching, better oversight.
+Mark Me — clearer classrooms, smarter teaching, better oversight.

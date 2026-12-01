@@ -33,19 +33,30 @@ import {
   upsertBehaviour,
   getBehaviourLecturesForDate,
   getClass,
+  getBehaviourByClass,
+  getAttendanceByClass,
+  Attendance,
 } from "@/lib/db";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  BEHAVIOUR_LIKERT_SCALE,
+  BASE_BEHAVIOUR_POINTS,
+  MAX_BEHAVIOUR_COMMENT_LENGTH,
+  calculateStudentBehaviourPoints,
+  validateBehaviourComment,
+} from "@/lib/marksBudget";
+import { emitDataChange, subscribeToDataChanges } from "@/lib/dataEvents";
 
 interface ClassBehaviourProps {
   classId: string;
 }
 
 const RATING_OPTIONS: { value: BehaviourRating; label: string; color: string }[] = [
-  { value: "excellent", label: "Excellent", color: "bg-chart-1/20 text-chart-1" },
-  { value: "good", label: "Good", color: "bg-chart-2/20 text-chart-2" },
-  { value: "satisfactory", label: "Satisfactory", color: "bg-muted text-muted-foreground" },
-  { value: "needs_improvement", label: "Needs Improvement", color: "bg-chart-3/20 text-chart-3" },
-  { value: "poor", label: "Poor", color: "bg-destructive/20 text-destructive" },
+  { value: "excellent", label: BEHAVIOUR_LIKERT_SCALE.excellent.label, color: "bg-chart-1/20 text-chart-1" },
+  { value: "good", label: BEHAVIOUR_LIKERT_SCALE.good.label, color: "bg-chart-2/20 text-chart-2" },
+  { value: "satisfactory", label: BEHAVIOUR_LIKERT_SCALE.satisfactory.label, color: "bg-muted text-muted-foreground" },
+  { value: "needs_improvement", label: BEHAVIOUR_LIKERT_SCALE.needs_improvement.label, color: "bg-chart-3/20 text-chart-3" },
+  { value: "poor", label: BEHAVIOUR_LIKERT_SCALE.poor.label, color: "bg-destructive/20 text-destructive" },
 ];
 
 function formatDateForInput(date: Date): string {
@@ -80,6 +91,8 @@ export function ClassBehaviour({ classId }: ClassBehaviourProps) {
   const [saving, setSaving] = useState<Record<string, boolean>>({});
   const [expandedComments, setExpandedComments] = useState<Record<string, boolean>>({});
   const [studentSearch, setStudentSearch] = useState("");
+  const [allBehaviour, setAllBehaviour] = useState<Behaviour[]>([]);
+  const [allAttendance, setAllAttendance] = useState<Attendance[]>([]);
 
   // Derived values from schedule
   const subjects = classData?.subjects || [];
@@ -97,6 +110,17 @@ export function ClassBehaviour({ classId }: ClassBehaviourProps) {
 
   useEffect(() => {
     loadInitialData();
+    const unsubscribe = subscribeToDataChanges((event) => {
+      if (event.type === "attendance" || event.type === "behaviour") {
+        Promise.all([getBehaviourByClass(classId), getAttendanceByClass(classId)]).then(
+          ([behAll, attAll]) => {
+            setAllBehaviour(behAll);
+            setAllAttendance(attAll);
+          }
+        );
+      }
+    });
+    return unsubscribe;
   }, [classId]);
 
   useEffect(() => {
@@ -112,10 +136,14 @@ export function ClassBehaviour({ classId }: ClassBehaviourProps) {
   }, [selectedLecture, selectedSubject]);
 
   async function loadInitialData() {
-    const [studentsData, classInfo] = await Promise.all([
+    const [studentsData, classInfo, behAll, attAll] = await Promise.all([
       getStudentsByClass(classId),
       getClass(classId),
+      getBehaviourByClass(classId),
+      getAttendanceByClass(classId),
     ]);
+    setAllBehaviour(behAll);
+    setAllAttendance(attAll);
     
     setStudents(studentsData.sort((a, b) => a.name.localeCompare(b.name)));
     setClassData(classInfo || null);
@@ -187,9 +215,14 @@ export function ClassBehaviour({ classId }: ClassBehaviourProps) {
         current.comments
       );
       
-      // Refresh existing lectures list
-      const lectures = await getBehaviourLecturesForDate(classId, selectedDate, selectedSubject?.id);
+      // Refresh existing lectures & live student behaviour points
+      const [lectures, behAll] = await Promise.all([
+        getBehaviourLecturesForDate(classId, selectedDate, selectedSubject?.id),
+        getBehaviourByClass(classId),
+      ]);
       setExistingLectures(lectures);
+      setAllBehaviour(behAll);
+      emitDataChange("behaviour", "update", classId);
       
       toast.success("Behaviour saved");
     } catch (error) {
@@ -199,15 +232,21 @@ export function ClassBehaviour({ classId }: ClassBehaviourProps) {
     }
   };
 
-  const handleCommentsChange = async (studentId: string, comments: string) => {
+  const handleCommentsChange = (studentId: string, comments: string) => {
+    const capped = comments.slice(0, MAX_BEHAVIOUR_COMMENT_LENGTH);
     const current = behaviour[studentId] || { rating: "satisfactory" as BehaviourRating, comments: "" };
-    setBehaviour(prev => ({ ...prev, [studentId]: { ...current, comments } }));
+    setBehaviour(prev => ({ ...prev, [studentId]: { ...current, comments: capped } }));
   };
 
-  const saveComments = async (studentId: string) => {
-    setSaving(prev => ({ ...prev, [studentId]: true }));
+  const saveComments = async (studentId: string): Promise<boolean> => {
     const current = behaviour[studentId] || { rating: "satisfactory" as BehaviourRating, comments: "" };
-    
+    const check = validateBehaviourComment(current.comments);
+    if (!check.valid) {
+      toast.error(check.error || "Invalid comment");
+      return false;
+    }
+
+    setSaving(prev => ({ ...prev, [studentId]: true }));
     try {
       await upsertBehaviour(
         classId,
@@ -218,11 +257,13 @@ export function ClassBehaviour({ classId }: ClassBehaviourProps) {
         lectureTime,
         selectedSubject?.id,
         selectedSubject?.name,
-        current.comments
+        check.sanitized
       );
       toast.success("Comments saved");
+      return true;
     } catch (error) {
-      toast.error("Failed to save comments");
+      toast.error(error instanceof Error ? error.message : "Failed to save comments");
+      return false;
     } finally {
       setSaving(prev => ({ ...prev, [studentId]: false }));
     }
@@ -280,6 +321,12 @@ export function ClassBehaviour({ classId }: ClassBehaviourProps) {
       return `${period.startTime} - ${period.endTime}`;
     }
     return "";
+  };
+
+  const getLectureSubjectName = (lectureNum: number): string => {
+    const subjectId = lecturePeriods[lectureNum - 1]?.subjectId;
+    if (!subjectId) return "";
+    return subjects.find((s) => s.id === subjectId)?.name || "";
   };
 
   if (loading) {
@@ -383,23 +430,28 @@ export function ClassBehaviour({ classId }: ClassBehaviourProps) {
                 value={String(selectedLecture)}
                 onValueChange={(v) => handleLectureChange(Number(v))}
               >
-                <SelectTrigger className="w-full sm:w-[180px]">
-                  <SelectValue placeholder="Lecture" />
+                <SelectTrigger className="w-full sm:w-[260px]">
+                  <SelectValue placeholder="Select lecture" />
                 </SelectTrigger>
                 <SelectContent>
-                  {Array.from({ length: lectureCount }, (_, i) => i + 1).map((num) => (
-                    <SelectItem key={num} value={String(num)}>
-                      <div className="flex items-center gap-2">
-                        <span className="shrink-0">Lecture {num}</span>
-                        {existingLectures.includes(num) && <span className="text-chart-1 shrink-0">✓</span>}
-                        {getLectureTimeDisplay(num) && (
-                          <span className="text-xs text-muted-foreground truncate hidden sm:inline">
-                            {getLectureTimeDisplay(num)}
+                  {Array.from({ length: lectureCount }, (_, i) => i + 1).map((num) => {
+                    const subjectName = getLectureSubjectName(num);
+                    return (
+                      <SelectItem key={num} value={String(num)}>
+                        <div className="flex items-center gap-2">
+                          <span className="shrink-0">
+                            Lecture {num}{subjectName ? ` · ${subjectName}` : ""}
                           </span>
-                        )}
-                      </div>
-                    </SelectItem>
-                  ))}
+                          {existingLectures.includes(num) && <span className="text-chart-1 shrink-0">✓</span>}
+                          {getLectureTimeDisplay(num) && (
+                            <span className="text-xs text-muted-foreground truncate hidden sm:inline">
+                              {getLectureTimeDisplay(num)}
+                            </span>
+                          )}
+                        </div>
+                      </SelectItem>
+                    );
+                  })}
                 </SelectContent>
               </Select>
             </div>
@@ -514,7 +566,8 @@ export function ClassBehaviour({ classId }: ClassBehaviourProps) {
             <TableHeader>
               <TableRow>
                 <TableHead>Student</TableHead>
-                <TableHead className="w-[180px]">Behaviour</TableHead>
+                <TableHead className="w-[110px]">Points</TableHead>
+                <TableHead className="w-[230px]">Behaviour (Likert)</TableHead>
                 <TableHead>Comments</TableHead>
               </TableRow>
             </TableHeader>
@@ -523,6 +576,10 @@ export function ClassBehaviour({ classId }: ClassBehaviourProps) {
                 const record = behaviour[student.id] || { rating: "satisfactory", comments: "" };
                 const isSaving = saving[student.id];
                 const isExpanded = expandedComments[student.id];
+                const studentPoints = calculateStudentBehaviourPoints(
+                  allBehaviour.filter((b) => b.studentId === student.id),
+                  allAttendance.filter((a) => a.studentId === student.id)
+                );
                 
                 return (
                   <TableRow key={student.id}>
@@ -543,12 +600,17 @@ export function ClassBehaviour({ classId }: ClassBehaviourProps) {
                       </div>
                     </TableCell>
                     <TableCell>
+                      <Badge variant="outline" className="font-mono text-xs tabular-nums">
+                        {studentPoints} / {BASE_BEHAVIOUR_POINTS}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
                       <Select
                         value={record.rating}
                         onValueChange={(value) => handleRatingChange(student.id, value as BehaviourRating)}
                         disabled={isSaving}
                       >
-                        <SelectTrigger className={`w-[160px] ${getRatingColor(record.rating)}`}>
+                        <SelectTrigger className={`w-[220px] ${getRatingColor(record.rating)}`}>
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -563,23 +625,31 @@ export function ClassBehaviour({ classId }: ClassBehaviourProps) {
                     <TableCell>
                       <div className="flex items-center gap-2">
                         {isExpanded ? (
-                          <div className="flex-1 flex gap-2">
-                            <Textarea
-                              value={record.comments}
-                              onChange={(e) => handleCommentsChange(student.id, e.target.value)}
-                              placeholder="Add comments..."
-                              className="min-h-[60px] text-sm"
-                            />
-                            <Button
-                              size="sm"
-                              onClick={() => {
-                                saveComments(student.id);
-                                setExpandedComments(prev => ({ ...prev, [student.id]: false }));
-                              }}
-                              disabled={isSaving}
-                            >
-                              Save
-                            </Button>
+                          <div className="flex-1 flex flex-col gap-1.5">
+                            <div className="flex gap-2">
+                              <Textarea
+                                value={record.comments}
+                                maxLength={MAX_BEHAVIOUR_COMMENT_LENGTH}
+                                onChange={(e) => handleCommentsChange(student.id, e.target.value)}
+                                placeholder="Plain text note (max 80 chars)..."
+                                className="min-h-[60px] text-sm"
+                              />
+                              <Button
+                                size="sm"
+                                onClick={async () => {
+                                  const ok = await saveComments(student.id);
+                                  if (ok) {
+                                    setExpandedComments(prev => ({ ...prev, [student.id]: false }));
+                                  }
+                                }}
+                                disabled={isSaving}
+                              >
+                                Save
+                              </Button>
+                            </div>
+                            <span className="text-[11px] font-mono text-muted-foreground text-right tabular-nums">
+                              {record.comments.length}/{MAX_BEHAVIOUR_COMMENT_LENGTH}
+                            </span>
                           </div>
                         ) : (
                           <>

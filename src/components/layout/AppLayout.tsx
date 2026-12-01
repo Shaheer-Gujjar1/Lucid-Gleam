@@ -7,7 +7,6 @@ import { Badge } from "@/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { FloatingOrbs } from "@/components/ui/FloatingOrbs";
 import { useState, useEffect } from "react";
 import { getAllClasses, getAllStudents, getAllTasks, Class, Student } from "@/lib/db";
 import { subscribeToDataChanges } from "@/lib/dataEvents";
@@ -163,7 +162,6 @@ export function AppLayout() {
 
   return (
     <div className="min-h-screen flex w-full bg-background text-foreground">
-      <FloatingOrbs />
       <AppSidebar isDark={isDark} onToggleTheme={toggleTheme} />
 
       <div className="flex-1 flex flex-col min-w-0 min-h-screen">

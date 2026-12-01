@@ -3,9 +3,10 @@ import { useNavigate } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { getAllTasks, getAllClasses, Task, Class } from "@/lib/db";
-import { differenceInDays, isPast, isToday, isTomorrow, format } from "date-fns";
-import { AlertTriangle, Bell, Clock, Calendar, ArrowLeft } from "lucide-react";
+import { EditorialGuidePanel } from "@/components/ui/EditorialGuidePanel";
+import { getAllTasks, getAllClasses, Task } from "@/lib/db";
+import { differenceInDays, isPast, isToday, isTomorrow, startOfDay, format } from "date-fns";
+import { AlertTriangle, Bell, Clock, Calendar, ArrowLeft, ArrowUpRight } from "lucide-react";
 
 interface ReminderWithClass extends Task {
   className: string;
@@ -18,22 +19,20 @@ export default function RemindersPage() {
   const navigate = useNavigate();
   const [reminders, setReminders] = useState<ReminderWithClass[]>([]);
   const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState<"all" | "overdue" | "today" | "upcoming">("all");
 
   useEffect(() => {
     const loadReminders = async () => {
-      const [tasks, classes] = await Promise.all([
-        getAllTasks(),
-        getAllClasses()
-      ]);
+      const [tasks, classes] = await Promise.all([getAllTasks(), getAllClasses()]);
 
-      const classMap = new Map(classes.map(c => [c.id, c]));
-      const now = new Date();
+      const classMap = new Map(classes.map((c) => [c.id, c]));
+      const todayStart = startOfDay(new Date());
 
       const remindersWithStatus: ReminderWithClass[] = tasks
-        .filter(task => task.dueDate)
-        .map(task => {
+        .filter((task) => task.dueDate)
+        .map((task) => {
           const dueDate = new Date(task.dueDate!);
-          const daysUntil = differenceInDays(dueDate, now);
+          const daysUntil = differenceInDays(startOfDay(dueDate), todayStart);
           const cls = classMap.get(task.classId);
 
           let status: ReminderWithClass["status"];
@@ -54,7 +53,7 @@ export default function RemindersPage() {
             className: cls?.name || "Unknown Class",
             instituteId: cls?.instituteId || "",
             status,
-            daysUntil
+            daysUntil,
           };
         })
         .sort((a, b) => {
@@ -74,25 +73,27 @@ export default function RemindersPage() {
 
   const getStatusIcon = (status: ReminderWithClass["status"]) => {
     switch (status) {
-      case "overdue": return <AlertTriangle className="h-5 w-5 text-destructive" />;
-      case "today": return <Bell className="h-5 w-5 text-chart-4" />;
-      case "tomorrow": return <Clock className="h-5 w-5 text-chart-3" />;
-      default: return <Calendar className="h-5 w-5 text-chart-1" />;
+      case "overdue":
+        return <AlertTriangle className="h-4 w-4 text-destructive shrink-0" />;
+      case "today":
+        return <Bell className="h-4 w-4 text-chart-4 shrink-0" />;
+      case "tomorrow":
+        return <Clock className="h-4 w-4 text-chart-3 shrink-0" />;
+      default:
+        return <Calendar className="h-4 w-4 text-chart-1 shrink-0" />;
     }
   };
 
   const getStatusBadge = (status: ReminderWithClass["status"], daysUntil: number) => {
     switch (status) {
       case "overdue":
-        return <Badge variant="destructive">Overdue by {Math.abs(daysUntil)} day(s)</Badge>;
+        return <Badge variant="destructive">Overdue by {Math.abs(daysUntil)}d</Badge>;
       case "today":
-        return <Badge className="bg-chart-4 text-chart-4-foreground">Due Today</Badge>;
+        return <Badge className="bg-primary text-primary-foreground">Due Today</Badge>;
       case "tomorrow":
-        return <Badge className="bg-chart-3 text-chart-3-foreground">Due Tomorrow</Badge>;
-      case "upcoming":
-        return <Badge variant="secondary">Due in {daysUntil} days</Badge>;
+        return <Badge variant="secondary">Due Tomorrow</Badge>;
       default:
-        return <Badge variant="outline">Due in {daysUntil} days</Badge>;
+        return <Badge variant="outline">In {daysUntil}d</Badge>;
     }
   };
 
@@ -100,145 +101,161 @@ export default function RemindersPage() {
     navigate(`/institute/${reminder.instituteId}/class/${reminder.classId}?tab=tasks&taskId=${reminder.id}`);
   };
 
-  const overdueReminders = reminders.filter(r => r.status === "overdue");
-  const todayReminders = reminders.filter(r => r.status === "today");
-  const upcomingReminders = reminders.filter(r => r.status === "tomorrow" || r.status === "upcoming" || r.status === "later");
+  const overdueReminders = reminders.filter((r) => r.status === "overdue");
+  const todayReminders = reminders.filter((r) => r.status === "today");
+  const upcomingReminders = reminders.filter(
+    (r) => r.status === "tomorrow" || r.status === "upcoming" || r.status === "later"
+  );
+
+  const visibleSections = [
+    ...(filter === "all" || filter === "overdue"
+      ? [{ key: "overdue", title: "Overdue", items: overdueReminders, danger: true }]
+      : []),
+    ...(filter === "all" || filter === "today"
+      ? [{ key: "today", title: "Due Today", items: todayReminders, danger: false }]
+      : []),
+    ...(filter === "all" || filter === "upcoming"
+      ? [{ key: "upcoming", title: "Upcoming", items: upcomingReminders, danger: false }]
+      : []),
+  ].filter((s) => s.items.length > 0);
 
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+        <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-4">
-        <Button variant="ghost" size="icon" onClick={() => navigate(-1)}>
-          <ArrowLeft className="h-5 w-5" />
-        </Button>
-        <div>
-          <h1 className="text-3xl font-bold text-foreground">All Reminders</h1>
-          <p className="text-muted-foreground">View and manage all your assignment reminders</p>
+    <div className="space-y-8">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between pb-4 border-b border-border">
+        <div className="flex items-start gap-3">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => navigate(-1)}
+            className="mt-1 shrink-0 text-muted-foreground hover:text-foreground"
+            aria-label="Go back"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground mb-1">
+              Deadlines &amp; Alerts
+            </p>
+            <h1 className="text-3xl sm:text-4xl font-extrabold text-foreground tracking-tight">Reminders</h1>
+            <p className="text-sm text-muted-foreground mt-1">
+              Track upcoming quizzes, assignments, and project deadlines across all classes.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {(
+            [
+              { id: "all", label: `All (${reminders.length})` },
+              { id: "overdue", label: `Overdue (${overdueReminders.length})` },
+              { id: "today", label: `Today (${todayReminders.length})` },
+              { id: "upcoming", label: `Upcoming (${upcomingReminders.length})` },
+            ] as const
+          ).map((f) => (
+            <Button
+              key={f.id}
+              variant={filter === f.id ? "default" : "outline"}
+              size="sm"
+              onClick={() => setFilter(f.id)}
+              className="text-xs tabular-nums"
+            >
+              {f.label}
+            </Button>
+          ))}
         </div>
       </div>
 
-      {reminders.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-16">
-            <Calendar className="h-16 w-16 text-muted-foreground/50 mb-4" />
-            <h3 className="text-lg font-semibold text-foreground mb-2">No Reminders</h3>
-            <p className="text-muted-foreground text-center max-w-md">
-              You don't have any upcoming assignments, quizzes, or presentations with due dates.
-            </p>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="space-y-6">
-          {/* Overdue Section */}
-          {overdueReminders.length > 0 && (
-            <Card className="border-destructive/50">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-destructive">
-                  <AlertTriangle className="h-5 w-5" />
-                  Overdue ({overdueReminders.length})
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                {overdueReminders.map(reminder => (
-                  <div
-                    key={reminder.id}
-                    onClick={() => handleReminderClick(reminder)}
-                    className="flex items-center gap-4 p-4 rounded-lg border border-destructive/30 bg-destructive/5 hover:bg-destructive/10 cursor-pointer transition-colors"
-                  >
-                    {getStatusIcon(reminder.status)}
-                    <div className="flex-1 min-w-0">
-                      <p className="font-medium text-foreground">{reminder.title}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {reminder.type} • {reminder.className}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      {getStatusBadge(reminder.status, reminder.daysUntil)}
-                      <p className="text-xs text-muted-foreground mt-1">
-                        {format(new Date(reminder.dueDate!), "MMM d, yyyy")}
-                      </p>
-                    </div>
-                  </div>
-                ))}
+      <div className="grid gap-6 lg:grid-cols-[1fr_300px] items-start">
+        <div>
+          {visibleSections.length === 0 ? (
+            <Card className="min-h-[380px] flex items-center justify-center relative overflow-hidden">
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <div className="h-[200px] w-[200px] rounded-full border border-border/50" />
+                <div className="absolute h-[330px] w-[330px] rounded-full border border-border/35" />
+              </div>
+              <CardContent className="relative z-10 flex flex-col items-center justify-center py-14 px-6 text-center max-w-md">
+                <div className="h-14 w-14 rounded-2xl bg-sage-panel flex items-center justify-center mb-5">
+                  <Bell className="h-6 w-6 text-foreground/80" />
+                </div>
+                <h3 className="text-xl font-bold text-foreground tracking-tight">All caught up.</h3>
+                <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
+                  {reminders.length === 0
+                    ? "No tasks have due dates yet. Add a due date when creating a task to see it here."
+                    : "No reminders match the selected filter."}
+                </p>
               </CardContent>
             </Card>
-          )}
-
-          {/* Today Section */}
-          {todayReminders.length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Bell className="h-5 w-5 text-chart-4" />
-                  Due Today ({todayReminders.length})
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                {todayReminders.map(reminder => (
-                  <div
-                    key={reminder.id}
-                    onClick={() => handleReminderClick(reminder)}
-                    className="flex items-center gap-4 p-4 rounded-lg border border-border hover:bg-muted/50 cursor-pointer transition-colors"
-                  >
-                    {getStatusIcon(reminder.status)}
-                    <div className="flex-1 min-w-0">
-                      <p className="font-medium text-foreground">{reminder.title}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {reminder.type} • {reminder.className}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      {getStatusBadge(reminder.status, reminder.daysUntil)}
-                    </div>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Upcoming Section */}
-          {upcomingReminders.length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Calendar className="h-5 w-5 text-chart-1" />
-                  Upcoming ({upcomingReminders.length})
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                {upcomingReminders.map(reminder => (
-                  <div
-                    key={reminder.id}
-                    onClick={() => handleReminderClick(reminder)}
-                    className="flex items-center gap-4 p-4 rounded-lg border border-border hover:bg-muted/50 cursor-pointer transition-colors"
-                  >
-                    {getStatusIcon(reminder.status)}
-                    <div className="flex-1 min-w-0">
-                      <p className="font-medium text-foreground">{reminder.title}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {reminder.type} • {reminder.className}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      {getStatusBadge(reminder.status, reminder.daysUntil)}
-                      <p className="text-xs text-muted-foreground mt-1">
-                        {format(new Date(reminder.dueDate!), "MMM d, yyyy")}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
+          ) : (
+            <div className="space-y-5">
+              {visibleSections.map((section) => (
+                <Card key={section.key} className={section.danger ? "border-destructive/40" : ""}>
+                  <CardHeader className="pb-3">
+                    <CardTitle
+                      className={`flex items-center justify-between text-base ${
+                        section.danger ? "text-destructive" : "text-foreground"
+                      }`}
+                    >
+                      <span>{section.title}</span>
+                      <Badge variant="outline" className="font-mono text-xs tabular-nums">
+                        {section.items.length}
+                      </Badge>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-2">
+                    {section.items.map((reminder) => (
+                      <div
+                        key={reminder.id}
+                        onClick={() => handleReminderClick(reminder)}
+                        className="group flex items-center gap-3.5 p-3.5 rounded-xl border border-border bg-background/50 hover:border-primary/50 hover:bg-muted/40 cursor-pointer transition-all"
+                      >
+                        <div className="h-9 w-9 rounded-lg bg-sage-panel flex items-center justify-center shrink-0">
+                          {getStatusIcon(reminder.status)}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="font-semibold text-sm text-foreground truncate">{reminder.title}</p>
+                          <p className="text-xs text-muted-foreground capitalize truncate">
+                            {reminder.type.replace("_", " ")} · {reminder.className}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-3 shrink-0">
+                          <div className="text-right">
+                            {getStatusBadge(reminder.status, reminder.daysUntil)}
+                            <p className="text-[11px] text-muted-foreground mt-1 tabular-nums">
+                              {format(new Date(reminder.dueDate!), "MMM d, yyyy")}
+                            </p>
+                          </div>
+                          <ArrowUpRight className="h-4 w-4 text-muted-foreground group-hover:text-foreground transition-colors" />
+                        </div>
+                      </div>
+                    ))}
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
           )}
         </div>
-      )}
+
+        <EditorialGuidePanel
+          eyebrow="Deadline Overview"
+          number={String(reminders.length).padStart(2, "0")}
+          title={overdueReminders.length > 0 ? "Action needed on overdue tasks." : "Schedule looks clear."}
+          description="Click any reminder card to jump directly to that class and task."
+          highlights={[
+            `Overdue: ${overdueReminders.length}`,
+            `Due today: ${todayReminders.length}`,
+            `Upcoming: ${upcomingReminders.length}`,
+          ]}
+          footer="Mark Me · Reminders"
+        />
+      </div>
     </div>
   );
 }

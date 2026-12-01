@@ -1,6 +1,6 @@
 // Simple event system for data changes to trigger UI updates
 
-type DataEventType = 'institute' | 'class' | 'student' | 'task' | 'grade' | 'attendance' | 'file';
+type DataEventType = 'institute' | 'class' | 'student' | 'task' | 'grade' | 'attendance' | 'behaviour' | 'file';
 type DataEventAction = 'add' | 'update' | 'delete';
 
 interface DataEvent {

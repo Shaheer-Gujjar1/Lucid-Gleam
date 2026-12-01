@@ -143,8 +143,10 @@ export function ClassAnalytics({ classId, initialStudentId }: ClassAnalyticsProp
     const total = filtered.length;
     if (total === 0) return { present: 0, absent: 0, late: 0, rate: 0 };
     
-    const present = filtered.filter(a => a.status === "present").length;
-    const absent = filtered.filter(a => a.status === "absent").length;
+    const excusedAsPresent = localStorage.getItem("excusedAsPresent") !== "false";
+    const isPresent = (s: Attendance["status"]) => s === "present" || s === "late" || (excusedAsPresent && s === "excused");
+    const present = filtered.filter(a => isPresent(a.status)).length;
+    const absent = filtered.filter(a => a.status === "absent" || (!excusedAsPresent && a.status === "excused")).length;
     const late = filtered.filter(a => a.status === "late").length;
     const rate = Math.round((present / total) * 100);
     
@@ -153,10 +155,11 @@ export function ClassAnalytics({ classId, initialStudentId }: ClassAnalyticsProp
 
   const getStudentAttendanceData = () => {
     const filtered = getFilteredAttendance();
+    const excusedAsPresent = localStorage.getItem("excusedAsPresent") !== "false";
     return students.map(student => {
       const studentAtt = filtered.filter(a => a.studentId === student.id);
       const total = studentAtt.length;
-      const present = studentAtt.filter(a => a.status === "present").length;
+      const present = studentAtt.filter(a => a.status === "present" || a.status === "late" || (excusedAsPresent && a.status === "excused")).length;
       const rate = total > 0 ? Math.round((present / total) * 100) : 0;
       return { name: student.name.split(" ")[0], rate, present, total };
     }).sort((a, b) => b.rate - a.rate);
@@ -398,7 +401,8 @@ export function ClassAnalytics({ classId, initialStudentId }: ClassAnalyticsProp
     }).filter(p => p > 0);
 
     const average = percentages.reduce((a, b) => a + b, 0) / percentages.length;
-    const presentDays = studentAttendance.filter((a) => a.status === "present" || a.status === "late").length;
+    const excusedAsPresent = localStorage.getItem("excusedAsPresent") !== "false";
+    const presentDays = studentAttendance.filter((a) => a.status === "present" || a.status === "late" || (excusedAsPresent && a.status === "excused")).length;
     const attendanceRate = studentAttendance.length > 0 ? (presentDays / studentAttendance.length) * 100 : 100;
 
     let trend: "up" | "down" | "stable" = "stable";

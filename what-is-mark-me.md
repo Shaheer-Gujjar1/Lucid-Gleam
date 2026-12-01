@@ -1,6 +1,6 @@
-# Lucid Gleam - Comprehensive Classroom Management System
+# Mark Me - Comprehensive Classroom Management System
 
-**Lucid Gleam** is an all-in-one classroom management application designed for teachers and educators to efficiently manage their classes, students, attendance, assignments, behavior tracking, and grading—all from a single, intuitive interface.
+**Mark Me** is an all-in-one classroom management application designed for teachers and educators to efficiently manage their classes, students, attendance, assignments, behavior tracking, and grading—all from a single, intuitive interface.
 
 ---
 
@@ -159,4 +159,4 @@ A comprehensive grading system with auto-calculation capabilities:
 
 ---
 
-*Lucid Gleam - Empowering educators with smart classroom management tools.*
+*Mark Me - Empowering educators with smart classroom management tools.*

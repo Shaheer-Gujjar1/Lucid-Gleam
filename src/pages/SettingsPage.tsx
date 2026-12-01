@@ -1,15 +1,14 @@
 import { useState, useEffect } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Bell, Scale, Database, Upload, Settings as SettingsIcon, Moon, Sun } from "lucide-react";
-import { AssignmentReminders } from "@/components/classes/AssignmentReminders";
+import { Scale, Database, Settings as SettingsIcon, Moon, Sun, Bell } from "lucide-react";
 import { BackupRestore } from "@/components/classes/BackupRestore";
 import { CustomGradingScales } from "@/components/classes/CustomGradingScales";
-import { BulkImport } from "@/components/classes/BulkImport";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
+import { getExcusedAsPresent, setExcusedAsPresent } from "@/lib/marksBudget";
 export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState("general");
 
@@ -34,6 +33,7 @@ export default function SettingsPage() {
     const saved = localStorage.getItem("presentationReminders");
     return saved !== "false"; // default true
   });
+  const [excusedAsPresent, setExcusedAsPresentState] = useState(() => getExcusedAsPresent());
 
   // Apply dark mode
   useEffect(() => {
@@ -85,31 +85,21 @@ export default function SettingsPage() {
     </div>
 
     <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-      <ScrollArea className="w-full">
-        <div className="bg-card/60 backdrop-blur-xl rounded-xl p-1.5 shadow-lg border border-border/30">
-          <TabsList className="flex w-max gap-1 bg-transparent p-0">
-            <TabsTrigger value="general" className="gap-2 rounded-lg data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
-              <SettingsIcon className="h-4 w-4" />
-              <span>General</span>
-            </TabsTrigger>
-            <TabsTrigger value="reminders" className="gap-2 rounded-lg data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
-              <Bell className="h-4 w-4" />
-              <span>Reminders</span>
-            </TabsTrigger>
-            <TabsTrigger value="scales" className="gap-2 rounded-lg data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
-              <Scale className="h-4 w-4" />
-              <span>Grading Scales</span>
-            </TabsTrigger>
-            <TabsTrigger value="import" className="gap-2 rounded-lg data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
-              <Upload className="h-4 w-4" />
-              <span>Bulk Import</span>
-            </TabsTrigger>
-            <TabsTrigger value="backup" className="gap-2 rounded-lg data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
-              <Database className="h-4 w-4" />
-              <span>Data Management</span>
-            </TabsTrigger>
-          </TabsList>
-        </div>
+      <ScrollArea className="w-full border-b border-border">
+        <TabsList className="flex w-max gap-1 bg-transparent p-0 pb-2.5 h-auto">
+          <TabsTrigger value="general" className="gap-1.5 rounded-xl px-3 py-1.5 text-xs sm:text-sm text-muted-foreground hover:text-foreground data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:font-semibold">
+            <SettingsIcon className="h-3.5 w-3.5" />
+            <span>General</span>
+          </TabsTrigger>
+          <TabsTrigger value="scales" className="gap-1.5 rounded-xl px-3 py-1.5 text-xs sm:text-sm text-muted-foreground hover:text-foreground data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:font-semibold">
+            <Scale className="h-3.5 w-3.5" />
+            <span>Grading Scales</span>
+          </TabsTrigger>
+          <TabsTrigger value="backup" className="gap-1.5 rounded-xl px-3 py-1.5 text-xs sm:text-sm text-muted-foreground hover:text-foreground data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:font-semibold">
+            <Database className="h-3.5 w-3.5" />
+            <span>Data Management</span>
+          </TabsTrigger>
+        </TabsList>
         <ScrollBar orientation="horizontal" />
       </ScrollArea>
 
@@ -137,6 +127,23 @@ export default function SettingsPage() {
                   <p className="text-xs text-muted-foreground">Reduce spacing for more content</p>
                 </div>
                 <Switch id="compact" checked={compactView} onCheckedChange={handleCompactToggle} />
+              </div>
+              <div className="flex items-center justify-between pt-2 border-t border-border/60">
+                <div>
+                  <Label htmlFor="excused-as-present" className="text-sm font-medium">Count Excused as Present</Label>
+                  <p className="text-xs text-muted-foreground">
+                    Applied across all classes ({excusedAsPresent ? "Excused = Present" : "Excused = Absent"})
+                  </p>
+                </div>
+                <Switch
+                  id="excused-as-present"
+                  checked={excusedAsPresent}
+                  onCheckedChange={(checked) => {
+                    setExcusedAsPresentState(checked);
+                    setExcusedAsPresent(checked);
+                    toast.success(checked ? "Excused now counts as Present across all classes" : "Excused now counts as Absent across all classes");
+                  }}
+                />
               </div>
             </CardContent>
           </Card>
@@ -175,16 +182,8 @@ export default function SettingsPage() {
         </div>
       </TabsContent>
 
-      <TabsContent value="reminders" className="mt-6">
-        <AssignmentReminders />
-      </TabsContent>
-
       <TabsContent value="scales" className="mt-6">
         <CustomGradingScales />
-      </TabsContent>
-
-      <TabsContent value="import" className="mt-6">
-        <BulkImport />
       </TabsContent>
 
       <TabsContent value="backup" className="mt-6">

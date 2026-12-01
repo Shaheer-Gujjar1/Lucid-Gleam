@@ -1,8 +1,7 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -11,7 +10,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Trash2, Clock, BookOpen, Save, Pencil, X } from "lucide-react";
+import { Plus, Trash2, Clock, BookOpen, Pencil, X, Check } from "lucide-react";
 import { toast } from "sonner";
 import { Class, ClassSubject, LecturePeriod, getClass, updateClass } from "@/lib/db";
 
@@ -20,28 +19,43 @@ interface ClassScheduleProps {
 }
 
 const SUBJECT_COLORS = [
-  { name: "Purple", value: "bg-[hsl(258,89%,66%)]/20 text-[hsl(258,89%,66%)]", preview: "bg-[hsl(258,89%,66%)]" },
-  { name: "Blue", value: "bg-[hsl(210,100%,50%)]/20 text-[hsl(210,100%,60%)]", preview: "bg-[hsl(210,100%,50%)]" },
-  { name: "Green", value: "bg-[hsl(142,70%,45%)]/20 text-[hsl(142,70%,45%)]", preview: "bg-[hsl(142,70%,45%)]" },
-  { name: "Orange", value: "bg-[hsl(25,100%,50%)]/20 text-[hsl(25,100%,50%)]", preview: "bg-[hsl(25,100%,50%)]" },
-  { name: "Pink", value: "bg-[hsl(330,80%,60%)]/20 text-[hsl(330,80%,60%)]", preview: "bg-[hsl(330,80%,60%)]" },
-  { name: "Cyan", value: "bg-[hsl(185,80%,45%)]/20 text-[hsl(185,80%,50%)]", preview: "bg-[hsl(185,80%,45%)]" },
+  { name: "Forest", value: "bg-sage-panel text-foreground", preview: "bg-foreground/70" },
+  { name: "Lime", value: "bg-primary/25 text-foreground", preview: "bg-primary" },
+  { name: "Blue", value: "bg-[hsl(210,90%,50%)]/15 text-[hsl(210,90%,40%)] dark:text-[hsl(210,90%,70%)]", preview: "bg-[hsl(210,90%,50%)]" },
+  { name: "Amber", value: "bg-[hsl(38,90%,50%)]/15 text-[hsl(38,90%,38%)] dark:text-[hsl(38,90%,68%)]", preview: "bg-[hsl(38,90%,50%)]" },
+  { name: "Rose", value: "bg-destructive/15 text-destructive", preview: "bg-destructive" },
+  { name: "Teal", value: "bg-[hsl(166,72%,36%)]/15 text-[hsl(166,72%,32%)] dark:text-[hsl(166,72%,62%)]", preview: "bg-[hsl(166,72%,36%)]" },
 ];
+
+function toMinutes(hhmm: string): number {
+  const [h, m] = hhmm.split(":").map(Number);
+  return (h || 0) * 60 + (m || 0);
+}
+
+function fromMinutes(totalMins: number): string {
+  const clamped = Math.max(0, Math.min(23 * 60 + 59, totalMins));
+  const h = Math.floor(clamped / 60);
+  const m = clamped % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
 
 export function ClassSchedule({ classId }: ClassScheduleProps) {
   const [classData, setClassData] = useState<Class | null>(null);
   const [subjects, setSubjects] = useState<ClassSubject[]>([]);
-  const [lectureCount, setLectureCount] = useState<number>(0);
   const [periods, setPeriods] = useState<LecturePeriod[]>([]);
   const [newSubjectName, setNewSubjectName] = useState("");
   const [newSubjectColor, setNewSubjectColor] = useState(SUBJECT_COLORS[0].value);
   const [editingSubject, setEditingSubject] = useState<string | null>(null);
   const [editSubjectName, setEditSubjectName] = useState("");
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     loadClass();
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
   }, [classId]);
 
   async function loadClass() {
@@ -49,112 +63,116 @@ export function ClassSchedule({ classId }: ClassScheduleProps) {
     if (data) {
       setClassData(data);
       setSubjects(data.subjects || []);
-      setLectureCount(data.lectureCount || 0);
       setPeriods(data.lecturePeriods || []);
     }
     setLoading(false);
   }
 
+  const persistSchedule = async (nextSubjects: ClassSubject[], nextPeriods: LecturePeriod[]) => {
+    if (!classData) return;
+    setSaveState("saving");
+    try {
+      const updated: Class = {
+        ...classData,
+        subjects: nextSubjects,
+        lectureCount: nextPeriods.length,
+        lecturePeriods: nextPeriods,
+      };
+      await updateClass(updated);
+      setClassData(updated);
+      setSaveState("saved");
+    } catch {
+      setSaveState("idle");
+      toast.error("Failed to save schedule");
+    }
+  };
+
+  const scheduleDebouncedSave = (nextSubjects: ClassSubject[], nextPeriods: LecturePeriod[]) => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      persistSchedule(nextSubjects, nextPeriods);
+    }, 400);
+  };
+
   const addSubject = () => {
-    if (!newSubjectName.trim()) {
+    const trimmed = newSubjectName.trim();
+    if (!trimmed) {
       toast.error("Please enter a subject name");
       return;
     }
-    
-    const newSubject: ClassSubject = {
-      id: crypto.randomUUID(),
-      name: newSubjectName.trim(),
-      color: newSubjectColor,
-    };
-    
-    setSubjects([...subjects, newSubject]);
+    if (subjects.some((s) => s.name.toLowerCase() === trimmed.toLowerCase())) {
+      toast.error("Subject already exists");
+      return;
+    }
+
+    const nextSubjects = [
+      ...subjects,
+      { id: crypto.randomUUID(), name: trimmed, color: newSubjectColor },
+    ];
+    setSubjects(nextSubjects);
     setNewSubjectName("");
-    toast.success("Subject added - remember to save!");
+    persistSchedule(nextSubjects, periods);
   };
 
   const removeSubject = (id: string) => {
-    setSubjects(subjects.filter(s => s.id !== id));
-    toast.success("Subject removed - remember to save!");
-  };
-
-  const startEditSubject = (subject: ClassSubject) => {
-    setEditingSubject(subject.id);
-    setEditSubjectName(subject.name);
+    const nextSubjects = subjects.filter((s) => s.id !== id);
+    const nextPeriods = periods.map((p) => (p.subjectId === id ? { ...p, subjectId: undefined } : p));
+    setSubjects(nextSubjects);
+    setPeriods(nextPeriods);
+    persistSchedule(nextSubjects, nextPeriods);
   };
 
   const saveEditSubject = (id: string) => {
-    if (!editSubjectName.trim()) {
+    const trimmed = editSubjectName.trim();
+    if (!trimmed) {
       toast.error("Subject name cannot be empty");
       return;
     }
-    setSubjects(subjects.map(s => 
-      s.id === id ? { ...s, name: editSubjectName.trim() } : s
-    ));
+    const nextSubjects = subjects.map((s) => (s.id === id ? { ...s, name: trimmed } : s));
+    setSubjects(nextSubjects);
     setEditingSubject(null);
     setEditSubjectName("");
-    toast.success("Subject updated - remember to save!");
+    persistSchedule(nextSubjects, periods);
   };
 
   const addLecture = () => {
-    const newLectureNum = periods.length + 1;
-    const lastPeriod = periods[periods.length - 1];
-    
-    let startTime = "09:00";
-    let endTime = "09:45";
-    
-    if (lastPeriod) {
-      // Calculate next period based on last one
-      const [lastEndHour, lastEndMin] = lastPeriod.endTime.split(":").map(Number);
-      const startHour = lastEndMin >= 55 ? lastEndHour + 1 : lastEndHour;
-      const startMin = (lastEndMin + 5) % 60;
-      startTime = `${String(startHour).padStart(2, "0")}:${String(startMin).padStart(2, "0")}`;
-      
-      const endHour = startMin >= 15 ? startHour + 1 : startHour;
-      const endMin = (startMin + 45) % 60;
-      endTime = `${String(endHour).padStart(2, "0")}:${String(endMin).padStart(2, "0")}`;
-    }
-    
-    setPeriods([...periods, {
-      number: newLectureNum,
-      startTime,
-      endTime,
-    }]);
-    setLectureCount(newLectureNum);
-    toast.success("Lecture added - remember to save!");
+    const last = periods[periods.length - 1];
+    const startMins = last ? Math.min(23 * 60 + 14, toMinutes(last.endTime) + 5) : 9 * 60;
+    const endMins = Math.min(23 * 60 + 59, startMins + 45);
+
+    const nextPeriods: LecturePeriod[] = [
+      ...periods,
+      {
+        number: periods.length + 1,
+        startTime: fromMinutes(startMins),
+        endTime: fromMinutes(endMins),
+      },
+    ];
+    setPeriods(nextPeriods);
+    persistSchedule(subjects, nextPeriods);
   };
 
   const removeLecture = (index: number) => {
-    const newPeriods = periods.filter((_, i) => i !== index).map((p, i) => ({
-      ...p,
-      number: i + 1,
-    }));
-    setPeriods(newPeriods);
-    setLectureCount(newPeriods.length);
-    toast.success("Lecture removed - remember to save!");
+    const nextPeriods = periods
+      .filter((_, i) => i !== index)
+      .map((p, i) => ({ ...p, number: i + 1 }));
+    setPeriods(nextPeriods);
+    persistSchedule(subjects, nextPeriods);
   };
 
-  const updatePeriodTime = (index: number, field: "startTime" | "endTime", value: string) => {
-    const newPeriods = [...periods];
-    newPeriods[index] = { ...newPeriods[index], [field]: value };
-    setPeriods(newPeriods);
-  };
-
-  const saveSchedule = async () => {
-    if (!classData) return;
-    
-    setSaving(true);
-    try {
-      await updateClass({
-        ...classData,
-        subjects,
-        lectureCount: periods.length,
-        lecturePeriods: periods,
-      });
-      toast.success("Schedule saved successfully");
-    } catch (error) {
-      toast.error("Failed to save schedule");
-    } finally {
-      setSaving(false);
+  const updatePeriod = (index: number, patch: Partial<LecturePeriod>, debounce = false) => {
+    const current = periods[index];
+    const updated = { ...current, ...patch };
+    if (toMinutes(updated.endTime) <= toMinutes(updated.startTime)) {
+      toast.error("End time must be after start time");
+      return;
+    }
+    const nextPeriods = periods.map((p, i) => (i === index ? updated : p));
+    setPeriods(nextPeriods);
+    if (debounce) {
+      scheduleDebouncedSave(subjects, nextPeriods);
+    } else {
+      persistSchedule(subjects, nextPeriods);
     }
   };
 
@@ -168,19 +186,27 @@ export function ClassSchedule({ classId }: ClassScheduleProps) {
 
   return (
     <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <p className="text-xs text-muted-foreground">Changes save automatically.</p>
+        {saveState !== "idle" && (
+          <Badge variant="outline" className="text-[11px] font-mono">
+            {saveState === "saving" ? "Saving..." : "Saved"}
+          </Badge>
+        )}
+      </div>
+
       {/* Subjects Section */}
-      <Card className="border-none shadow-lg">
+      <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-card-foreground">
-            <BookOpen className="h-5 w-5" />
+          <CardTitle className="flex items-center gap-2 text-base">
+            <BookOpen className="h-4 w-4" />
             Subjects
           </CardTitle>
           <CardDescription>
-            Add all subjects you teach for this class. This helps track attendance per subject.
+            Add subjects taught in this class, then optionally link them to lectures below.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {/* Existing Subjects */}
           <div className="flex flex-wrap gap-2">
             {subjects.map((subject) => (
               <div key={subject.id} className="flex items-center gap-1">
@@ -189,35 +215,39 @@ export function ClassSchedule({ classId }: ClassScheduleProps) {
                     <Input
                       value={editSubjectName}
                       onChange={(e) => setEditSubjectName(e.target.value)}
-                      className="h-8 w-32"
+                      className="h-8 w-36"
                       autoFocus
                       onKeyDown={(e) => {
                         if (e.key === "Enter") saveEditSubject(subject.id);
                         if (e.key === "Escape") setEditingSubject(null);
                       }}
                     />
-                    <Button size="sm" variant="ghost" className="h-8 w-8 p-0" onClick={() => saveEditSubject(subject.id)}>
-                      <Save className="h-3 w-3" />
+                    <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => saveEditSubject(subject.id)}>
+                      <Check className="h-3.5 w-3.5" />
                     </Button>
-                    <Button size="sm" variant="ghost" className="h-8 w-8 p-0" onClick={() => setEditingSubject(null)}>
-                      <X className="h-3 w-3" />
+                    <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setEditingSubject(null)}>
+                      <X className="h-3.5 w-3.5" />
                     </Button>
                   </div>
                 ) : (
-                  <Badge
-                    variant="outline"
-                    className={`text-sm py-1.5 px-3 border-transparent ${subject.color || ""}`}
-                  >
+                  <Badge variant="outline" className={`text-xs py-1.5 px-3 border-border/60 ${subject.color || ""}`}>
                     {subject.name}
                     <button
-                      onClick={() => startEditSubject(subject)}
-                      className="ml-2 hover:text-primary transition-colors"
+                      type="button"
+                      onClick={() => {
+                        setEditingSubject(subject.id);
+                        setEditSubjectName(subject.name);
+                      }}
+                      className="ml-2 hover:opacity-70 transition-opacity"
+                      aria-label={`Edit ${subject.name}`}
                     >
                       <Pencil className="h-3 w-3" />
                     </button>
                     <button
+                      type="button"
                       onClick={() => removeSubject(subject.id)}
-                      className="ml-1 hover:text-destructive transition-colors"
+                      className="ml-1.5 hover:text-destructive transition-colors"
+                      aria-label={`Remove ${subject.name}`}
                     >
                       <Trash2 className="h-3 w-3" />
                     </button>
@@ -226,22 +256,20 @@ export function ClassSchedule({ classId }: ClassScheduleProps) {
               </div>
             ))}
             {subjects.length === 0 && (
-              <p className="text-sm text-muted-foreground">No subjects added yet. Add your first subject below.</p>
+              <p className="text-sm text-muted-foreground">No subjects added yet.</p>
             )}
           </div>
 
-          {/* Add Subject Form */}
-          <div className="flex flex-col sm:flex-row gap-3 pt-4 border-t">
-            <div className="flex-1">
-              <Input
-                placeholder="Subject name (e.g., Mathematics)"
-                value={newSubjectName}
-                onChange={(e) => setNewSubjectName(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && addSubject()}
-              />
-            </div>
+          <div className="flex flex-col sm:flex-row gap-2.5 pt-3 border-t border-border/60">
+            <Input
+              placeholder="Subject name (e.g., Mathematics)"
+              value={newSubjectName}
+              onChange={(e) => setNewSubjectName(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && addSubject()}
+              className="flex-1"
+            />
             <Select value={newSubjectColor} onValueChange={setNewSubjectColor}>
-              <SelectTrigger className="w-[140px]">
+              <SelectTrigger className="w-full sm:w-[130px]">
                 <SelectValue placeholder="Color" />
               </SelectTrigger>
               <SelectContent>
@@ -255,83 +283,90 @@ export function ClassSchedule({ classId }: ClassScheduleProps) {
                 ))}
               </SelectContent>
             </Select>
-            <Button onClick={addSubject} className="gap-2">
+            <Button onClick={addSubject} className="gap-1.5">
               <Plus className="h-4 w-4" />
-              Add
+              Add Subject
             </Button>
           </div>
         </CardContent>
       </Card>
 
       {/* Lecture Periods Section */}
-      <Card className="border-none shadow-lg">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-card-foreground">
-            <Clock className="h-5 w-5" />
-            Lecture Schedule
-          </CardTitle>
-          <CardDescription>
-            Add lecture periods and set their timings. Click the + button to add new lectures.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          {/* Period Timings */}
-          <div className="space-y-3">
-            {periods.length === 0 ? (
-              <p className="text-sm text-muted-foreground text-center py-4">
-                No lectures added yet. Click the button below to add your first lecture.
-              </p>
-            ) : (
-              <div className="grid gap-3">
-                {periods.map((period, index) => (
-                  <div
-                    key={period.number}
-                    className="flex items-center gap-3 p-3 rounded-lg bg-muted/50"
-                  >
-                    <span className="font-medium min-w-[80px]">Lecture {period.number}</span>
-                    <div className="flex items-center gap-2 flex-1">
-                      <Input
-                        type="time"
-                        value={period.startTime}
-                        onChange={(e) => updatePeriodTime(index, "startTime", e.target.value)}
-                        className="w-[120px]"
-                      />
-                      <span className="text-muted-foreground">to</span>
-                      <Input
-                        type="time"
-                        value={period.endTime}
-                        onChange={(e) => updatePeriodTime(index, "endTime", e.target.value)}
-                        className="w-[120px]"
-                      />
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                      onClick={() => removeLecture(index)}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-                ))}
-              </div>
-            )}
-            
-            <Button variant="outline" onClick={addLecture} className="w-full gap-2">
-              <Plus className="h-4 w-4" />
-              Add Lecture Period
-            </Button>
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0">
+          <div>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Clock className="h-4 w-4" />
+              Lecture Schedule
+            </CardTitle>
+            <CardDescription className="mt-1">
+              Set timings and optionally assign a subject to each lecture.
+            </CardDescription>
           </div>
+          <Button variant="outline" size="sm" onClick={addLecture} className="gap-1.5 shrink-0">
+            <Plus className="h-3.5 w-3.5" />
+            Add Lecture
+          </Button>
+        </CardHeader>
+        <CardContent className="space-y-2.5">
+          {periods.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-6">
+              No lectures added yet. Click &ldquo;Add Lecture&rdquo; to add your first period.
+            </p>
+          ) : (
+            periods.map((period, index) => (
+              <div
+                key={period.number}
+                className="flex flex-col sm:flex-row sm:items-center gap-2.5 p-3 rounded-xl border border-border/60 bg-muted/30"
+              >
+                <span className="text-xs font-semibold font-mono text-muted-foreground min-w-[78px]">
+                  Lecture {String(period.number).padStart(2, "0")}
+                </span>
+                <div className="flex items-center gap-2">
+                  <Input
+                    type="time"
+                    value={period.startTime}
+                    onChange={(e) => updatePeriod(index, { startTime: e.target.value }, true)}
+                    className="w-[120px] h-9 text-xs tabular-nums"
+                  />
+                  <span className="text-xs text-muted-foreground">to</span>
+                  <Input
+                    type="time"
+                    value={period.endTime}
+                    onChange={(e) => updatePeriod(index, { endTime: e.target.value }, true)}
+                    className="w-[120px] h-9 text-xs tabular-nums"
+                  />
+                </div>
+                <Select
+                  value={period.subjectId || "none"}
+                  onValueChange={(v) => updatePeriod(index, { subjectId: v === "none" ? undefined : v })}
+                >
+                  <SelectTrigger className="h-9 sm:flex-1 text-xs">
+                    <SelectValue placeholder="Assign subject (optional)" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">No subject</SelectItem>
+                    {subjects.map((sub) => (
+                      <SelectItem key={sub.id} value={sub.id}>
+                        {sub.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 self-end sm:self-auto text-muted-foreground hover:text-destructive shrink-0"
+                  onClick={() => removeLecture(index)}
+                  aria-label={`Remove Lecture ${period.number}`}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            ))
+          )}
         </CardContent>
       </Card>
-
-      {/* Save Button */}
-      <div className="flex justify-end">
-        <Button onClick={saveSchedule} disabled={saving} className="gap-2">
-          <Save className="h-4 w-4" />
-          {saving ? "Saving..." : "Save Schedule"}
-        </Button>
-      </div>
     </div>
   );
 }

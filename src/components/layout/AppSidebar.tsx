@@ -52,10 +52,10 @@ export function AppSidebar({ isDark, onToggleTheme, onNavigate, mobile = false }
         <div className="space-y-6">
           <Link to="/" onClick={onNavigate} className="flex items-center gap-3 px-2">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground font-extrabold text-base shadow-[0_0_20px_hsl(var(--primary)/0.35)]">
-              L
+              M
             </div>
             <div>
-              <p className="text-sm font-bold tracking-tight text-sidebar-foreground">Lucid Gleam</p>
+              <p className="text-sm font-bold tracking-tight text-sidebar-foreground">Mark Me</p>
               <p className="text-[11px] text-sidebar-foreground/60">Teacher&apos;s Desk</p>
             </div>
           </Link>
@@ -141,12 +141,12 @@ export function AppSidebar({ isDark, onToggleTheme, onNavigate, mobile = false }
             <Link
               to="/"
               className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground font-extrabold text-lg shadow-[0_0_24px_hsl(var(--primary)/0.4)] hover:scale-105 transition-transform"
-              aria-label="Lucid Gleam Home"
+              aria-label="Mark Me Home"
             >
-              L
+              M
             </Link>
           </TooltipTrigger>
-          <TooltipContent side="right">Lucid Gleam — Teacher&apos;s Desk</TooltipContent>
+          <TooltipContent side="right">Mark Me — Teacher&apos;s Desk</TooltipContent>
         </Tooltip>
 
         <nav className="flex flex-col items-center gap-2.5">

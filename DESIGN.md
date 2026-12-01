@@ -1,4 +1,4 @@
-# Lucid Gleam Design System (`DESIGN.md`)
+# Mark Me Design System (`DESIGN.md`)
 
 ## 1. Core Aesthetic
 **Botanical Sage, Deep Forest & Electric Lime Editorial Workspace** — crisp hairline surfaces, generous whitespace, high-contrast typography, and an always-dark vertical icon rail paired with light/dark adaptive main canvases.

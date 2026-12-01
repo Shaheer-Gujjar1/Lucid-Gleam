@@ -236,7 +236,7 @@ export function InstituteList({ onSelectInstitute }: InstituteListProps) {
                 </h3>
                 <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
                   {institutes.length === 0
-                    ? "You haven't added an institute yet. Create one to bring your schools and organisations into Lucid Gleam."
+                    ? "You haven't added an institute yet. Create one to bring your schools and organisations into Mark Me."
                     : "Try adjusting your search query."}
                 </p>
                 {institutes.length === 0 && (
@@ -315,7 +315,7 @@ export function InstituteList({ onSelectInstitute }: InstituteListProps) {
           title={institutes.length === 0 ? "Everything begins with one institute." : "All organisations in one view."}
           description="Add a school or organisation and manage its classes, students, attendance, and grades from a single, focused workspace."
           highlights={["Thoughtful by design.", "Simple to navigate.", "Ready to grow with you."]}
-          footer="Lucid Gleam · Teacher's Desk"
+          footer="Mark Me · Teacher's Desk"
         />
       </div>
 

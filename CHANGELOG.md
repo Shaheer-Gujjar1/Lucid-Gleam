@@ -17,3 +17,11 @@
 - Added inline sessional max-marks editing and a combined `Attendance + Behaviour <= 50` marks cap in `MarksSheet` (`src/components/classes/MarksSheet.tsx`), plus `lab_assessments` auto-fill support.
 - Enforced a shared 100-mark class budget across `MarksSheet` and `ClassTasks` (`src/lib/marksBudget.ts`) with remaining-marks feedback and opt-out via the `Include in Marks Sheet` toggle.
 - Replaced free-text sessional column name input in `MarksSheet` with a category dropdown matching all task types (including `Lab Assessments` and `Other`, aggregating all `other` tasks together).
+- Displayed linked subject names alongside lecture numbers (`Lecture N · Subject`) in `ClassAttendance` and `ClassBehaviour` lecture dropdowns.
+- Added 100-point behaviour scoring with a 5-level Likert scale (`+2`, `+1`, `0`, `-3`, `-5`), `-1` point deduction per Late attendance (still counted as Present), and a global `Count Excused as Present` toggle in `SettingsPage` (`src/lib/marksBudget.ts`, `SettingsPage`, `MarksSheet`, `ClassDashboard`, `ClassAnalytics`, `ClassBehaviour`).
+- Enabled live `dataEvents` updates so student behaviour points and Marks Sheet auto-calculated marks refresh immediately when Attendance or Behaviour changes.
+- Removed redundant `Reminders` sub-tab from `SettingsPage` and visually upgraded `RemindersPage` with filter pills, exact `startOfDay` day counts, editorial layout, and `EditorialGuidePanel`.
+- Removed `BulkImport` from `SettingsPage` and deleted dead files (`BulkImport.tsx`, `AssignmentReminders.tsx`, `FloatingOrbs.tsx`, `NavLink.tsx`, `App.css`, `src/integrations/supabase/`) and unused `BEHAVIOUR_VALUES` constants.
+- Rebranded application name from `Lucid Gleam` to `Mark Me` (and sidebar badge `L` to `M`) across `index.html`, `AppSidebar`, `Footer`, `InstituteList`, `RemindersPage`, `DESIGN.md`, `README.md`, and `what-is-lucid-gleam.md`.
+- Enforced an 80-character limit and code/HTML/SQL-injection validation on behaviour comments at both UI (`ClassBehaviour`) and IndexedDB (`upsertBehaviour`) boundaries (`src/lib/marksBudget.ts`).
+- Streamlined `ClassSchedule` (`src/components/classes/ClassSchedule.tsx`, `src/lib/db.ts`) with instant/debounced auto-save, `endTime > startTime` validation, duplicate subject checks, and optional per-lecture subject assignment (`LecturePeriod.subjectId`).

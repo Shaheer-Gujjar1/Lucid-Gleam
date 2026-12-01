@@ -1,6 +1,93 @@
+import type { Attendance, Behaviour, BehaviourRating } from "./db";
+
 export const MAX_TOTAL_MARKS = 100;
 export const MAX_ATTENDANCE_BEHAVIOUR_MARKS = 50;
 export const MARKS_SHEET_STORAGE_KEY = "markssheet-config";
+export const BASE_BEHAVIOUR_POINTS = 100;
+export const LATE_ATTENDANCE_PENALTY = 1;
+export const MAX_BEHAVIOUR_COMMENT_LENGTH = 80;
+
+const UNSAFE_CODE_OR_SQL_PATTERN =
+  /(<|>|\{|\}|`|;|\\|\$|\b(?:union\s+select|select\s+.+\s+from|insert\s+into|update\s+.+\s+set|delete\s+from|drop\s+(?:table|database)|alter\s+table|truncate\s+table|exec\s*\(|javascript:|on\w+\s*=)\b|--|\/\*|\*\/|'\s*(?:or|and)\s+['\d]|\b(?:or|and)\s+\d+\s*=\s*\d+)/i;
+
+export function validateBehaviourComment(raw: string): { valid: boolean; sanitized: string; error?: string } {
+  const trimmed = raw.trim();
+  if (trimmed.length > MAX_BEHAVIOUR_COMMENT_LENGTH) {
+    return {
+      valid: false,
+      sanitized: trimmed.slice(0, MAX_BEHAVIOUR_COMMENT_LENGTH),
+      error: `Comments cannot exceed ${MAX_BEHAVIOUR_COMMENT_LENGTH} characters`,
+    };
+  }
+  if (UNSAFE_CODE_OR_SQL_PATTERN.test(trimmed)) {
+    return {
+      valid: false,
+      sanitized: trimmed,
+      error: "Code, HTML tags, or SQL-like syntax is not allowed in comments",
+    };
+  }
+  return { valid: true, sanitized: trimmed };
+}
+
+export const BEHAVIOUR_LIKERT_SCALE: Record<
+  BehaviourRating,
+  { likert: number; delta: number; label: string; shortLabel: string }
+> = {
+  excellent: { likert: 5, delta: 2, label: "5 · Excellent (+2 pts)", shortLabel: "5 · Excellent" },
+  good: { likert: 4, delta: 1, label: "4 · Good (+1 pt)", shortLabel: "4 · Good" },
+  satisfactory: { likert: 3, delta: 0, label: "3 · Satisfactory (0)", shortLabel: "3 · Satisfactory" },
+  needs_improvement: { likert: 2, delta: -3, label: "2 · Needs Improvement (-3 pts)", shortLabel: "2 · Needs Impr." },
+  poor: { likert: 1, delta: -5, label: "1 · Poor (-5 pts)", shortLabel: "1 · Poor" },
+};
+
+export function getExcusedAsPresent(): boolean {
+  try {
+    return localStorage.getItem("excusedAsPresent") !== "false";
+  } catch {
+    return true;
+  }
+}
+
+export function setExcusedAsPresent(value: boolean): void {
+  try {
+    localStorage.setItem("excusedAsPresent", String(value));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function isAttendancePresent(
+  status: Attendance["status"],
+  excusedAsPresent: boolean
+): boolean {
+  return status === "present" || status === "late" || (excusedAsPresent && status === "excused");
+}
+
+export function calculateAttendanceRate(
+  records: Attendance[],
+  excusedAsPresent: boolean
+): number {
+  if (records.length === 0) return 0;
+  const presentCount = records.filter((a) => isAttendancePresent(a.status, excusedAsPresent)).length;
+  return presentCount / records.length;
+}
+
+/**
+ * Starts each student at 100 behaviour points, applies Likert rating deltas,
+ * deducts 1 point per late attendance, and clamps to [0, 100].
+ */
+export function calculateStudentBehaviourPoints(
+  behaviourRecords: Behaviour[],
+  attendanceRecords: Attendance[]
+): number {
+  const behaviourDelta = behaviourRecords.reduce(
+    (sum, b) => sum + (BEHAVIOUR_LIKERT_SCALE[b.rating]?.delta ?? 0),
+    0
+  );
+  const lateCount = attendanceRecords.filter((a) => a.status === "late").length;
+  const total = BASE_BEHAVIOUR_POINTS + behaviourDelta - lateCount * LATE_ATTENDANCE_PENALTY;
+  return Math.max(0, Math.min(BASE_BEHAVIOUR_POINTS, total));
+}
 
 interface StoredColumn {
   maxMarks?: number;

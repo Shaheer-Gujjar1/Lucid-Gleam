@@ -13,7 +13,16 @@ import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Plus, Settings, Trash2, Save, Calculator, FileSpreadsheet, RefreshCw, AlertCircle, Download, FileDown } from "lucide-react";
 import { toast } from "sonner";
-import { MAX_TOTAL_MARKS, MAX_ATTENDANCE_BEHAVIOUR_MARKS, MARKS_SHEET_STORAGE_KEY } from "@/lib/marksBudget";
+import {
+  MAX_TOTAL_MARKS,
+  MAX_ATTENDANCE_BEHAVIOUR_MARKS,
+  MARKS_SHEET_STORAGE_KEY,
+  BASE_BEHAVIOUR_POINTS,
+  getExcusedAsPresent,
+  calculateAttendanceRate,
+  calculateStudentBehaviourPoints,
+} from "@/lib/marksBudget";
+import { subscribeToDataChanges } from "@/lib/dataEvents";
 import {
   Student,
   Task,
@@ -144,14 +153,6 @@ const PRESET_TEMPLATES: Record<string, MarksSheetConfig> = {
   },
 };
 
-const BEHAVIOUR_VALUES: Record<BehaviourRating, number> = {
-  excellent: 5,
-  good: 4,
-  satisfactory: 3,
-  needs_improvement: 2,
-  poor: 1,
-};
-
 const STORAGE_KEY = MARKS_SHEET_STORAGE_KEY;
 
 export function MarksSheet({ classId }: MarksSheetProps) {
@@ -173,6 +174,12 @@ export function MarksSheet({ classId }: MarksSheetProps) {
   useEffect(() => {
     loadData();
     loadConfig();
+    const unsubscribe = subscribeToDataChanges((event) => {
+      if (event.type === "attendance" || event.type === "behaviour" || event.type === "grade" || event.type === "task") {
+        loadData();
+      }
+    });
+    return unsubscribe;
   }, [classId]);
 
   async function loadData() {
@@ -224,16 +231,14 @@ export function MarksSheet({ classId }: MarksSheetProps) {
       case "attendance": {
         const studentAttendance = attendance.filter(a => a.studentId === studentId);
         if (studentAttendance.length === 0) return 0;
-        const presentCount = studentAttendance.filter(a => a.status === "present" || a.status === "late").length;
-        const rate = presentCount / studentAttendance.length;
+        const rate = calculateAttendanceRate(studentAttendance, getExcusedAsPresent());
         return Math.round(rate * column.maxMarks * 10) / 10;
       }
       case "behaviour": {
         const studentBehaviour = behaviour.filter(b => b.studentId === studentId);
-        if (studentBehaviour.length === 0) return 0;
-        const total = studentBehaviour.reduce((sum, b) => sum + BEHAVIOUR_VALUES[b.rating], 0);
-        const avg = total / studentBehaviour.length;
-        return Math.round((avg / 5) * column.maxMarks * 10) / 10;
+        const studentAttendance = attendance.filter(a => a.studentId === studentId);
+        const points = calculateStudentBehaviourPoints(studentBehaviour, studentAttendance);
+        return Math.round((points / BASE_BEHAVIOUR_POINTS) * column.maxMarks * 10) / 10;
       }
       default: {
         const taskType = SESSIONAL_SOURCE_OPTIONS.find(o => o.value === column.autoSource)?.taskType;

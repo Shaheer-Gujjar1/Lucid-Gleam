@@ -16,18 +16,16 @@ import {
   Behaviour,
   BehaviourRating,
 } from "@/lib/db";
+import {
+  BASE_BEHAVIOUR_POINTS,
+  getExcusedAsPresent,
+  calculateAttendanceRate,
+  calculateStudentBehaviourPoints,
+} from "@/lib/marksBudget";
 
 interface ClassDashboardProps {
   classId: string;
 }
-
-const BEHAVIOUR_VALUES: Record<BehaviourRating, number> = {
-  excellent: 5,
-  good: 4,
-  satisfactory: 3,
-  needs_improvement: 2,
-  poor: 1,
-};
 
 const STORAGE_KEY = "markssheet-config";
 
@@ -128,16 +126,14 @@ export function ClassDashboard({ classId }: ClassDashboardProps) {
           case "attendance": {
             const studentAttendance = attendanceData.filter(a => a.studentId === studentId);
             if (studentAttendance.length === 0) return 0;
-            const presentCount = studentAttendance.filter(a => a.status === "present" || a.status === "late").length;
-            const rate = presentCount / studentAttendance.length;
+            const rate = calculateAttendanceRate(studentAttendance, getExcusedAsPresent());
             return Math.round(rate * column.maxMarks * 10) / 10;
           }
           case "behaviour": {
             const studentBehaviour = behaviourData.filter(b => b.studentId === studentId);
-            if (studentBehaviour.length === 0) return 0;
-            const total = studentBehaviour.reduce((sum, b) => sum + BEHAVIOUR_VALUES[b.rating], 0);
-            const avg = total / studentBehaviour.length;
-            return Math.round((avg / 5) * column.maxMarks * 10) / 10;
+            const studentAttendance = attendanceData.filter(a => a.studentId === studentId);
+            const points = calculateStudentBehaviourPoints(studentBehaviour, studentAttendance);
+            return Math.round((points / BASE_BEHAVIOUR_POINTS) * column.maxMarks * 10) / 10;
           }
           case "assignments":
           case "quizzes":

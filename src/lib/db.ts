@@ -1,5 +1,6 @@
 import { openDB, DBSchema, IDBPDatabase } from 'idb';
 import { emitDataChange } from './dataEvents';
+import { validateBehaviourComment } from './marksBudget';
 
 export interface Institute {
   id: string;
@@ -12,6 +13,7 @@ export interface LecturePeriod {
   number: number;
   startTime: string; // HH:MM
   endTime: string;   // HH:MM
+  subjectId?: string;
 }
 
 export interface ClassSubject {
@@ -693,6 +695,15 @@ export async function upsertBehaviour(
   subjectName?: string,
   comments?: string
 ): Promise<Behaviour> {
+  let safeComments = comments;
+  if (comments !== undefined && comments.trim() !== '') {
+    const check = validateBehaviourComment(comments);
+    if (!check.valid) {
+      throw new Error(check.error || 'Invalid behaviour comment');
+    }
+    safeComments = check.sanitized;
+  }
+
   const db = await getDB();
   const existing = (await db.getAllFromIndex('behaviour', 'by-class', classId))
     .find(b => 
@@ -703,7 +714,7 @@ export async function upsertBehaviour(
     );
   
   if (existing) {
-    const updated = { ...existing, rating, time, subjectId, subjectName, comments };
+    const updated = { ...existing, rating, time, subjectId, subjectName, comments: safeComments };
     await db.put('behaviour', updated);
     return updated;
   }
@@ -718,7 +729,7 @@ export async function upsertBehaviour(
     lectureNumber,
     time,
     rating,
-    comments,
+    comments: safeComments,
     createdAt: new Date(),
   };
   await db.add('behaviour', newRecord);
