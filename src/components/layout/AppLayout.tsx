@@ -15,7 +15,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { useState, useEffect, useRef } from "react";
 import { getAllClasses, getAllStudents, getAllTasks, Class, Student } from "@/lib/db";
@@ -399,6 +399,7 @@ export function AppLayout() {
                     </Button>
                   </SheetTrigger>
                   <SheetContent side="left" className="p-0 w-72 border-r-sidebar-border bg-sidebar">
+                    <SheetTitle className="sr-only">Navigation Menu</SheetTitle>
                     <AppSidebar
                       isDark={isDark}
                       onToggleTheme={toggleTheme}
