@@ -1,6 +1,7 @@
 import {
   doc,
   getDoc,
+  getDocs,
   collection,
   query,
   where,
@@ -54,7 +55,7 @@ export interface JoinRequest {
   studentEmail: string;
   studentPhoto?: string;
   rollNumber?: string;
-  status: "pending" | "approved" | "rejected";
+  status: "pending" | "approved" | "rejected" | "kicked";
   createdAt: number;
 }
 
@@ -348,14 +349,69 @@ export function subscribeToClassJoinRequests(
 
 export async function updateJoinRequestStatus(
   requestId: string,
-  status: "approved" | "rejected"
+  status: "approved" | "rejected" | "kicked"
 ): Promise<void> {
   const local = readLocalMap<JoinRequest>(REQUESTS_KEY);
   if (local[requestId]) {
     local[requestId] = { ...local[requestId], status };
     writeLocalMap(REQUESTS_KEY, local);
+    broadcastQrEvent({ type: "requests-updated" });
   }
   queueableFirestoreUpdate("joinRequests", requestId, { status });
+}
+
+export async function revokeStudentEnrollment(params: {
+  classId: string;
+  className: string;
+  studentName: string;
+  studentEmail?: string;
+}): Promise<void> {
+  const emailLower = params.studentEmail?.trim().toLowerCase();
+  if (!emailLower) return;
+
+  const local = readLocalMap<JoinRequest>(REQUESTS_KEY);
+  let foundLocal = false;
+  for (const [id, req] of Object.entries(local)) {
+    if (req.classId === params.classId && req.studentEmail.toLowerCase() === emailLower) {
+      local[id] = { ...req, status: "kicked" };
+      foundLocal = true;
+    }
+  }
+
+  let foundRemote = false;
+  try {
+    const q = query(
+      collection(firestore, "joinRequests"),
+      where("classId", "==", params.classId),
+      where("studentEmail", "==", emailLower)
+    );
+    const snap = await getDocs(q);
+    for (const d of snap.docs) {
+      foundRemote = true;
+      local[d.id] = { ...(d.data() as JoinRequest), status: "kicked" };
+      queueableFirestoreUpdate("joinRequests", d.id, { status: "kicked" });
+    }
+  } catch {
+    // Fallback to offline queue below
+  }
+
+  if (!foundLocal && !foundRemote) {
+    const kickedId = `kicked-${params.classId}-${emailLower}`;
+    const entry: JoinRequest = {
+      id: kickedId,
+      classId: params.classId,
+      className: params.className,
+      studentName: params.studentName,
+      studentEmail: emailLower,
+      status: "kicked",
+      createdAt: Date.now(),
+    };
+    local[kickedId] = entry;
+    queueableFirestoreSet("joinRequests", kickedId, entry as unknown as Record<string, unknown>);
+  }
+
+  writeLocalMap(REQUESTS_KEY, local);
+  broadcastQrEvent({ type: "requests-updated" });
 }
 
 export function subscribeToStudentJoinRequests(

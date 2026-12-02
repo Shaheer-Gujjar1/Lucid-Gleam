@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/select";
 import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
+import { useAuth } from "@/contexts/AuthContext";
 import {
   getClass,
   getStudentsByClass,
@@ -42,6 +43,7 @@ import {
   Student,
 } from "@/lib/db";
 import {
+  extractStudentSapId,
   getDuplicateNameStudentIds,
   getStudentDisplayName,
   isDuplicateStudent,
@@ -53,6 +55,7 @@ import {
   JoinRequest,
   createJoinToken,
   invalidateJoinToken,
+  revokeStudentEnrollment,
   subscribeToJoinToken,
   subscribeToClassJoinRequests,
   updateJoinRequestStatus,
@@ -180,8 +183,7 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
   }, [isQrDialogOpen, activeQr, generateFreshQr]);
 
   const handleApproveRequest = async (req: JoinRequest) => {
-    const trimmedRoll = req.rollNumber?.trim();
-    const resolvedRollNumber = trimmedRoll && !isSapId(trimmedRoll) ? trimmedRoll : undefined;
+    const resolvedRollNumber = req.rollNumber?.trim() || extractStudentSapId(req.studentEmail);
     const duplicateCheck = isDuplicateStudent(
       req.studentName,
       resolvedRollNumber,
@@ -228,14 +230,15 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
     e.preventDefault();
     if (!editingStudent || !formData.name.trim()) return;
 
-    if (isRollNumberRequired && !formData.rollNumber.trim()) {
-      toast.error("Roll number is required when a student with the same name exists");
+    const resolvedRoll = formData.rollNumber.trim() || extractStudentSapId(formData.email) || "";
+    if (!resolvedRoll) {
+      toast.error("Roll number (SAP ID) is required");
       return;
     }
 
     const duplicateCheck = isDuplicateStudent(
       formData.name,
-      formData.rollNumber || undefined,
+      resolvedRoll,
       classId,
       students,
       editingStudent.id
@@ -249,7 +252,7 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
       ...editingStudent,
       name: formData.name,
       email: formData.email,
-      rollNumber: formData.rollNumber,
+      rollNumber: resolvedRoll,
       photo: formData.photo,
     });
     toast.success("Student updated successfully");
@@ -264,19 +267,48 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
     setFormData({
       name: student.name,
       email: student.email || "",
-      rollNumber: student.rollNumber || "",
+      rollNumber: student.rollNumber || extractStudentSapId(student.email) || "",
       photo: student.photo || "",
     });
   };
 
+  const { profile } = useAuth();
+
   const handleDelete = async () => {
-    if (deleteId) {
-      await deleteStudent(deleteId);
-      toast.success("Student deleted");
-      setDeleteId(null);
-      loadStudents();
-      onDataChange?.();
+    if (!deleteId) return;
+    const targetStudent = students.find((s) => s.id === deleteId);
+    await deleteStudent(deleteId);
+
+    if (targetStudent?.email) {
+      const cls = await getClass(classId);
+      const classLabel =
+        [cls?.name, cls?.subject].filter(Boolean).join(" · ") || className || "the class";
+      const teacherName =
+        (!isSapId(profile?.displayName) ? profile?.displayName?.trim() : undefined) ||
+        (!isSapId(cls?.teacherName) ? cls?.teacherName?.trim() : undefined) ||
+        "your teacher";
+
+      await revokeStudentEnrollment({
+        classId,
+        className: classLabel,
+        studentName: targetStudent.name,
+        studentEmail: targetStudent.email,
+      });
+
+      publishStudentNotification({
+        classId,
+        className: classLabel,
+        studentEmail: targetStudent.email,
+        kind: "kicked",
+        title: "Removed from class",
+        message: `You've been kicked of ${classLabel} by ${teacherName}`,
+      });
     }
+
+    toast.success("Student deleted");
+    setDeleteId(null);
+    loadStudents();
+    onDataChange?.();
   };
 
   const duplicateNameIds = getDuplicateNameStudentIds(students);
@@ -349,9 +381,9 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex items-center gap-2 flex-wrap">
                       <p className="font-semibold text-sm text-foreground truncate">{req.studentName}</p>
-                      {req.rollNumber && !isSapId(req.rollNumber) && (
+                      {(req.rollNumber || extractStudentSapId(req.studentEmail)) && (
                         <Badge variant="secondary" className="text-[11px] font-mono">
-                          {req.rollNumber}
+                          {req.rollNumber || extractStudentSapId(req.studentEmail)}
                         </Badge>
                       )}
                     </div>
@@ -420,8 +452,10 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
                     <h3 className="font-bold text-card-foreground truncate">
                       {getStudentDisplayName(student, duplicateNameIds)}
                     </h3>
-                    {student.rollNumber && !isSapId(student.rollNumber) && (
-                      <p className="text-xs text-muted-foreground">Roll No: {student.rollNumber}</p>
+                    {(student.rollNumber || extractStudentSapId(student.email)) && (
+                      <p className="text-xs text-muted-foreground">
+                        Roll No: {student.rollNumber || extractStudentSapId(student.email)}
+                      </p>
                     )}
                     {student.email && (
                       <p className="text-xs text-muted-foreground truncate">{student.email}</p>
@@ -582,12 +616,13 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
               <Input id="email" type="email" value={formData.email} onChange={(e) => setFormData((p) => ({ ...p, email: e.target.value }))} />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="rollNumber">Roll Number {isRollNumberRequired ? "*" : "(optional)"}</Label>
+              <Label htmlFor="rollNumber">Roll Number (SAP ID) *</Label>
               <Input
                 id="rollNumber"
                 value={formData.rollNumber}
                 onChange={(e) => setFormData((p) => ({ ...p, rollNumber: e.target.value }))}
-                required={isRollNumberRequired}
+                placeholder="e.g., 70123456"
+                required
               />
             </div>
             <div className="flex justify-end gap-2">

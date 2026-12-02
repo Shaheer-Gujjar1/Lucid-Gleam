@@ -100,6 +100,12 @@ export default function StudentClassPage() {
   useEffect(() => {
     if (!profile?.email || !classId) return;
     const unsubReqs = subscribeToStudentJoinRequests(profile.email, (reqs) => {
+      const latestForClass = reqs.find((r) => r.classId === classId);
+      if (latestForClass?.status === "kicked") {
+        setApprovedReq(null);
+        navigate("/student", { replace: true });
+        return;
+      }
       const match = reqs.find((r) => r.classId === classId && r.status === "approved") ?? null;
       setApprovedReq(match);
     });

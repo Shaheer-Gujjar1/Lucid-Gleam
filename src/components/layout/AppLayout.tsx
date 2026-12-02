@@ -33,7 +33,7 @@ interface NotificationItem {
   title: string;
   description: string;
   time: string;
-  type: "overdue" | "today" | "tomorrow" | "upcoming" | "warning" | "blacklist" | "task";
+  type: "overdue" | "today" | "tomorrow" | "upcoming" | "warning" | "blacklist" | "task" | "kicked";
   isRead: boolean;
 }
 
@@ -90,8 +90,22 @@ export function AppLayout() {
       .map((s) => s.classId);
 
     const unsubReqs = subscribeToStudentJoinRequests(profile.email, (reqs) => {
-      const approvedIds = reqs.filter((r) => r.status === "approved").map((r) => r.classId);
-      setEnrolledClassIds(Array.from(new Set([...dbClassIds, ...approvedIds])));
+      const latestByClass = new Map<string, string>();
+      for (const req of reqs) {
+        if (!latestByClass.has(req.classId)) {
+          latestByClass.set(req.classId, req.status);
+        }
+      }
+      const kickedIds = new Set(
+        Array.from(latestByClass.entries())
+          .filter(([, status]) => status === "kicked")
+          .map(([id]) => id)
+      );
+      const approvedIds = reqs
+        .filter((r) => r.status === "approved" && !kickedIds.has(r.classId))
+        .map((r) => r.classId);
+      const activeDbIds = dbClassIds.filter((id) => !kickedIds.has(id));
+      setEnrolledClassIds(Array.from(new Set([...activeDbIds, ...approvedIds])));
     });
     return unsubReqs;
   }, [profile, students]);
@@ -105,7 +119,7 @@ export function AppLayout() {
         if (seenNotifIdsRef.current.has(n.id)) continue;
         seenNotifIdsRef.current.add(n.id);
         if (n.createdAt >= sessionStartedAtRef.current && !dismissed.has(n.id)) {
-          if (n.kind === "blacklist") {
+          if (n.kind === "blacklist" || n.kind === "kicked") {
             toast.error(n.title, { description: n.message });
           } else if (n.kind === "warning") {
             toast.warning(n.title, { description: n.message });
@@ -201,6 +215,7 @@ export function AppLayout() {
       case "warning":
         return <AlertTriangle className="h-4 w-4 text-destructive" />;
       case "blacklist":
+      case "kicked":
         return <Ban className="h-4 w-4 text-destructive" />;
       case "today":
         return <Bell className="h-4 w-4 text-chart-4" />;
@@ -468,16 +483,18 @@ export function AppLayout() {
               <Button variant="outline" onClick={() => setSelectedNotif(null)}>
                 Close
               </Button>
-              <Button
-                variant="glow"
-                onClick={() => {
-                  const classId = selectedNotif.classId;
-                  setSelectedNotif(null);
-                  navigate(`/class/${classId}`);
-                }}
-              >
-                Open Class
-              </Button>
+              {selectedNotif.type !== "kicked" && (
+                <Button
+                  variant="glow"
+                  onClick={() => {
+                    const classId = selectedNotif.classId;
+                    setSelectedNotif(null);
+                    navigate(`/class/${classId}`);
+                  }}
+                >
+                  Open Class
+                </Button>
+              )}
             </div>
           </div>
         </>

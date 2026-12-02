@@ -35,10 +35,23 @@ export default function StudentPortalPage() {
         getAllClasses(),
       ]);
 
+      const latestReqByClass = new Map<string, JoinRequest>();
+      for (const req of myRequests) {
+        if (!latestReqByClass.has(req.classId)) {
+          latestReqByClass.set(req.classId, req);
+        }
+      }
+      const kickedClassIds = new Set(
+        Array.from(latestReqByClass.entries())
+          .filter(([, req]) => req.status === "kicked")
+          .map(([id]) => id)
+      );
+
       const matchingStudents = students.filter(
         (s) =>
-          s.email?.toLowerCase() === profile.email.toLowerCase() ||
-          s.name.toLowerCase() === profile.displayName.toLowerCase()
+          !kickedClassIds.has(s.classId) &&
+          (s.email?.toLowerCase() === profile.email.toLowerCase() ||
+            s.name.toLowerCase() === profile.displayName.toLowerCase())
       );
 
       const results: Class[] = [];
@@ -46,14 +59,18 @@ export default function StudentPortalPage() {
 
       for (const studentRecord of matchingStudents) {
         const cls = classes.find((c) => c.id === studentRecord.classId);
-        if (!cls || seenClassIds.has(cls.id)) continue;
+        if (!cls || seenClassIds.has(cls.id) || kickedClassIds.has(cls.id)) continue;
         seenClassIds.add(cls.id);
         results.push(cls);
       }
 
       // Include approved joinRequests (ensures cross-device visibility even before full cloud DB sync)
       for (const req of myRequests) {
-        if (req.status === "approved" && !seenClassIds.has(req.classId)) {
+        if (
+          req.status === "approved" &&
+          !kickedClassIds.has(req.classId) &&
+          !seenClassIds.has(req.classId)
+        ) {
           seenClassIds.add(req.classId);
           results.push({
             id: req.classId,

@@ -56,7 +56,7 @@ export function getStudentDisplayName(
   duplicateIds: Set<string>
 ): string {
   const safeName = isSapId(student.name) ? "Student" : student.name;
-  if (duplicateIds.has(student.id) && student.rollNumber && !isSapId(student.rollNumber)) {
+  if (duplicateIds.has(student.id) && student.rollNumber) {
     return `${safeName} (${student.rollNumber})`;
   }
   return safeName;

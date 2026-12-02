@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Home, FolderOpen, Settings, Bell, Sun, Moon, Building2, BookOpen, LogOut } from "lucide-react";
-import { NavLink, Link, useLocation } from "react-router-dom";
+import { NavLink, Link, useLocation, useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -19,7 +19,14 @@ interface AppSidebarProps {
 
 export function AppSidebar({ isDark, onToggleTheme, onNavigate, mobile = false }: AppSidebarProps) {
   const location = useLocation();
+  const navigate = useNavigate();
   const { profile, signOut } = useAuth();
+  const handleSignOut = async () => {
+    setProfileOpen(false);
+    onNavigate?.();
+    await signOut();
+    navigate("/login", { replace: true });
+  };
   const [institutes, setInstitutes] = useState<Institute[]>([]);
   const [classesMap, setClassesMap] = useState<Record<string, Class[]>>({});
   const [profileOpen, setProfileOpen] = useState(false);
@@ -160,7 +167,7 @@ export function AppSidebar({ isDark, onToggleTheme, onNavigate, mobile = false }
             </button>
             <button
               type="button"
-              onClick={() => signOut()}
+              onClick={handleSignOut}
               className="p-2 rounded-lg text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-destructive transition-colors"
               aria-label="Sign out"
             >
@@ -314,7 +321,7 @@ export function AppSidebar({ isDark, onToggleTheme, onNavigate, mobile = false }
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => signOut()}
+                onClick={handleSignOut}
                 className="justify-start gap-2 h-8 text-xs text-destructive hover:text-destructive hover:bg-destructive/10"
               >
                 <LogOut className="h-3.5 w-3.5" />

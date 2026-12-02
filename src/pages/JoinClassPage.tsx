@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { EditorialGuidePanel } from "@/components/ui/EditorialGuidePanel";
 import { useAuth } from "@/contexts/AuthContext";
 import { consumeAndSendJoinRequest, consumeAttendanceQr } from "@/lib/qrEnrollment";
+import { extractStudentSapId } from "@/lib/studentUtils";
 import { getSafeErrorMessage } from "@/lib/utils";
 import { QrCode, CheckCircle2, AlertCircle, ArrowLeft, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -21,8 +22,15 @@ export default function JoinClassPage() {
   const classId = searchParams.get("classId") || "";
   const token = searchParams.get("token") || "";
 
-  const [rollNumber, setRollNumber] = useState("");
+  const extractedSapId = extractStudentSapId(profile?.email);
+  const [rollNumber, setRollNumber] = useState(() => extractedSapId ?? "");
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (extractedSapId) {
+      setRollNumber((prev) => prev || extractedSapId);
+    }
+  }, [extractedSapId]);
   const [doneMessage, setDoneMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -64,6 +72,11 @@ export default function JoinClassPage() {
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile || !classId || !token) return;
+    const resolvedRoll = rollNumber.trim() || extractedSapId || "";
+    if (!resolvedRoll) {
+      toast.error("Roll Number (SAP ID) is required.");
+      return;
+    }
 
     setSubmitting(true);
     setError(null);
@@ -74,7 +87,7 @@ export default function JoinClassPage() {
         studentName: profile.displayName,
         studentEmail: profile.email,
         studentPhoto: profile.photoURL || undefined,
-        rollNumber,
+        rollNumber: resolvedRoll,
       });
       setDoneMessage(`Your request to join ${req.className} has been submitted.`);
       toast.success("Join request sent to teacher!");
@@ -174,12 +187,15 @@ export default function JoinClassPage() {
                   <Input value={profile?.email || ""} readOnly className="bg-muted/40" />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="joinRoll">Roll Number (optional)</Label>
+                  <Label htmlFor="joinRoll">Roll Number (SAP ID) *</Label>
                   <Input
                     id="joinRoll"
                     value={rollNumber}
                     onChange={(e) => setRollNumber(e.target.value)}
-                    placeholder="e.g., L1F22BSCS0001"
+                    placeholder="e.g., 70123456"
+                    readOnly={Boolean(extractedSapId)}
+                    className={extractedSapId ? "bg-muted/40" : undefined}
+                    required
                   />
                 </div>
                 <Button type="submit" variant="glow" disabled={submitting} className="w-full gap-2">

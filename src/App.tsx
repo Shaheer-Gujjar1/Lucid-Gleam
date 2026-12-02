@@ -60,7 +60,9 @@ function AppRoutes() {
         <Routes>
           <Route path="/" element={<LoginPage />} />
           <Route path="/login" element={<LoginPage />} />
-          <Route path="*" element={<NotFound />} />
+          <Route path="/robots.txt" element={<NotFound />} />
+          <Route path="/sitemap.xml" element={<NotFound />} />
+          <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
       </Suspense>
     );
@@ -69,6 +71,7 @@ function AppRoutes() {
   return (
     <Suspense fallback={<PageLoader />}>
       <Routes>
+        <Route path="/login" element={<Navigate to="/" replace />} />
         <Route element={<AppLayout />}>
           {profile.role === "student" ? (
             <>

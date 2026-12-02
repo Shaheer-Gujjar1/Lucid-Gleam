@@ -13,7 +13,9 @@
 - Added `DESIGN.md` documenting the Botanical Sage, Deep Forest & Electric Lime color tokens, typography scale, button/card specs, and layout shell.
 
 ### Features & Grading
-- Resolved teacher and student display names from Google Sign-In (`user.displayName` / `providerData`) without falling back to numeric SAP IDs (`auth.ts`, `studentUtils.ts`), and removed SAP ID display and auto-fill across `StudentPortalPage`, `StudentClassPage`, `JoinClassPage`, and `ClassStudents`.
+- Fixed logout/login routing in `App.tsx` and `AppSidebar.tsx` so signing out from any page always redirects to `/login` instead of `404`, and signing in from `/login` redirects to `/`.
+- Revoked student enrollment in real time (`revokeStudentEnrollment` with `"kicked"` status) when a teacher deletes a student, removing the class live from `StudentPortalPage` / `StudentClassPage` and sending a `kicked` notification and toast (`You've been kicked of [class details] by [teacher name]`).
+- Resolved teacher and student display names from Google Sign-In (`user.displayName` / `providerData`) without falling back to numeric SAP IDs (`auth.ts`, `studentUtils.ts`), and made student `Roll Number (SAP ID)` auto-populated from UOL email and required in `JoinClassPage` and `ClassStudents`.
 - Added `Lab Assessment` task type and a 50-character custom type description box when `Other` is selected in `ClassTasks` (`src/lib/db.ts`, `src/components/classes/ClassTasks.tsx`).
 - Added inline sessional max-marks editing and a combined `Attendance + Behaviour <= 50` marks cap in `MarksSheet` (`src/components/classes/MarksSheet.tsx`), plus `lab_assessments` auto-fill support.
 - Enforced a shared 100-mark class budget across `MarksSheet` and `ClassTasks` (`src/lib/marksBudget.ts`) with remaining-marks feedback and opt-out via the `Include in Marks Sheet` toggle.

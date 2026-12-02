@@ -19,7 +19,7 @@ export interface StudentNotification {
   classId: string;
   className?: string;
   studentEmail?: string;
-  kind: "task" | "warning" | "blacklist";
+  kind: "task" | "warning" | "blacklist" | "kicked";
   title: string;
   message: string;
   dueDate?: string;
