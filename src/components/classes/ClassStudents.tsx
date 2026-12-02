@@ -6,6 +6,12 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import {
+  ResponsiveDialog,
+  ResponsiveDialogContent,
+  ResponsiveDialogHeader,
+  ResponsiveDialogTitle,
+} from "@/components/ui/responsive-dialog";
+import {
   Dialog,
   DialogContent,
   DialogHeader,
@@ -575,7 +581,7 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
       </Dialog>
 
       {/* Edit Existing Student Dialog */}
-      <Dialog
+      <ResponsiveDialog
         open={!!editingStudent}
         onOpenChange={(open) => {
           if (!open) {
@@ -584,10 +590,10 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
           }
         }}
       >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Edit Student</DialogTitle>
-          </DialogHeader>
+        <ResponsiveDialogContent className="sm:max-w-md">
+          <ResponsiveDialogHeader>
+            <ResponsiveDialogTitle>Edit Student</ResponsiveDialogTitle>
+          </ResponsiveDialogHeader>
           <form onSubmit={handleEditSubmit} className="space-y-4">
             <div className="flex flex-col items-center gap-4">
               <div className="relative">
@@ -630,8 +636,8 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
               <Button type="submit">Update Student</Button>
             </div>
           </form>
-        </DialogContent>
-      </Dialog>
+        </ResponsiveDialogContent>
+      </ResponsiveDialog>
 
       <AlertDialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>
         <AlertDialogContent>
@@ -649,14 +655,14 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
       </AlertDialog>
 
       {/* Send Warning Dialog */}
-      <Dialog open={!!warningStudent} onOpenChange={(open) => !open && setWarningStudent(null)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
+      <ResponsiveDialog open={!!warningStudent} onOpenChange={(open) => !open && setWarningStudent(null)}>
+        <ResponsiveDialogContent className="sm:max-w-md">
+          <ResponsiveDialogHeader>
+            <ResponsiveDialogTitle className="flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-amber-500" />
               Send Warning to {warningStudent?.name}
-            </DialogTitle>
-          </DialogHeader>
+            </ResponsiveDialogTitle>
+          </ResponsiveDialogHeader>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -700,18 +706,18 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
               <Button type="submit">Send Warning</Button>
             </div>
           </form>
-        </DialogContent>
-      </Dialog>
+        </ResponsiveDialogContent>
+      </ResponsiveDialog>
 
       {/* Subject Blacklist Dialog */}
-      <Dialog open={!!blacklistStudent} onOpenChange={(open) => !open && setBlacklistStudent(null)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-destructive">
+      <ResponsiveDialog open={!!blacklistStudent} onOpenChange={(open) => !open && setBlacklistStudent(null)}>
+        <ResponsiveDialogContent className="sm:max-w-md">
+          <ResponsiveDialogHeader>
+            <ResponsiveDialogTitle className="flex items-center gap-2 text-destructive">
               <Ban className="h-5 w-5" />
               Blacklist {blacklistStudent?.name}
-            </DialogTitle>
-          </DialogHeader>
+            </ResponsiveDialogTitle>
+          </ResponsiveDialogHeader>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -795,8 +801,8 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
               </Button>
             </div>
           </form>
-        </DialogContent>
-      </Dialog>
+        </ResponsiveDialogContent>
+      </ResponsiveDialog>
     </div>
   );
 }

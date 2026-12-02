@@ -34,7 +34,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col justify-center px-5 py-10">
+    <div className="min-h-[100dvh] bg-background text-foreground flex flex-col justify-center px-5 py-10">
       <div className="w-full max-w-[1040px] mx-auto space-y-8">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl overflow-hidden shadow-[0_0_24px_hsl(var(--primary)/0.35)]">
@@ -52,11 +52,11 @@ export default function LoginPage() {
           <Card className="flex flex-col justify-center p-6 sm:p-10">
             <CardContent className="p-0 space-y-6 max-w-md">
               <div>
-                <h2 className="text-3xl font-extrabold tracking-tight text-foreground">
-                  Sign in to your workspace.
+                <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
+                  Sign in to Mark Me
                 </h2>
-                <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
-                  Use your official UOL Google account to continue.
+                <p className="text-sm text-muted-foreground mt-1.5 leading-relaxed">
+                  Use your <span className="font-medium text-foreground">@uol.edu.pk</span> Google account to continue.
                 </p>
               </div>
 
@@ -73,7 +73,7 @@ export default function LoginPage() {
                 size="lg"
                 onClick={handleGoogleSignIn}
                 disabled={loading}
-                className="w-full justify-between px-5"
+                className="w-full h-[52px] justify-between px-5 text-base md:text-sm"
               >
                 <span className="flex items-center gap-2.5">
                   {loading ? (

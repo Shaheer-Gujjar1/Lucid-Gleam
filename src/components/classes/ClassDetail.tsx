@@ -3,7 +3,8 @@ import { useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EditorialGuidePanel } from "@/components/ui/EditorialGuidePanel";
-import { ArrowLeft, Users, ClipboardList, Calendar, LayoutDashboard, BarChart3, Grid3X3, Settings2, Heart, FileSpreadsheet, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ChevronDown, Users, ClipboardList, Calendar, LayoutDashboard, BarChart3, Grid3X3, Settings2, Heart, FileSpreadsheet, type LucideIcon } from "lucide-react";
+import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { Class, Institute } from "@/lib/db";
 import { ClassDashboard } from "./ClassDashboard";
 import { ClassStudents } from "./ClassStudents";
@@ -162,6 +163,7 @@ export function ClassDetail({ institute, classData, onBack }: ClassDetailProps) 
   const urlStudentId = searchParams.get("studentId");
 
   const [activeTab, setActiveTab] = useState(urlTab || "dashboard");
+  const [sectionsOpen, setSectionsOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
@@ -174,19 +176,21 @@ export function ClassDetail({ institute, classData, onBack }: ClassDetailProps) 
     setRefreshKey((prev) => prev + 1);
   };
 
-  const activeGuide = WORKFLOW_TABS.find((t) => t.value === activeTab)?.guide ?? WORKFLOW_TABS[0].guide;
+  const activeTabObj = WORKFLOW_TABS.find((t) => t.value === activeTab) ?? WORKFLOW_TABS[0];
+  const activeGuide = activeTabObj.guide;
+  const ActiveIcon = activeTabObj.icon;
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-start gap-3 pb-4 border-b border-border">
-        <Button variant="ghost" size="icon" onClick={onBack} className="mt-1 shrink-0 text-muted-foreground hover:text-foreground">
+    <div className="space-y-4 sm:space-y-6">
+      <div className="flex items-start gap-3 pb-3 sm:pb-4 border-b border-border">
+        <Button variant="ghost" size="icon" onClick={onBack} className="hidden md:inline-flex mt-1 shrink-0 text-muted-foreground hover:text-foreground">
           <ArrowLeft className="h-4 w-4" />
         </Button>
         <div className="flex-1 min-w-0">
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground mb-1">
             {institute.name}
           </p>
-          <div className="flex items-center gap-3 flex-wrap">
+          <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
             <h1 className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight">{classData.name}</h1>
             {classData.subject && (
               <Badge variant="secondary" className="text-xs font-medium">{classData.subject}</Badge>
@@ -196,13 +200,81 @@ export function ClassDetail({ institute, classData, onBack }: ClassDetailProps) 
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <ScrollArea className="w-full border-b border-border">
+        {/* Mobile Section Switcher Trigger + 3x3 Grid Bottom Sheet */}
+        <div className="md:hidden">
+          <button
+            type="button"
+            onClick={() => setSectionsOpen(true)}
+            className="flex w-full min-h-[48px] items-center justify-between gap-3 rounded-2xl border border-border bg-card px-3.5 py-2.5 text-left shadow-2xs active:scale-[0.99] transition-transform"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+                <ActiveIcon className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                  {activeTabObj.step ? `Step ${activeTabObj.step}` : "Workspace"}
+                </p>
+                <p className="text-sm font-bold text-foreground truncate">{activeTabObj.label}</p>
+              </div>
+            </div>
+            <span className="inline-flex items-center gap-1 rounded-xl bg-muted px-2.5 py-1.5 text-xs font-semibold text-foreground shrink-0">
+              <span>Sections</span>
+              <ChevronDown className="h-3.5 w-3.5" />
+            </span>
+          </button>
+
+          <Drawer open={sectionsOpen} onOpenChange={setSectionsOpen}>
+            <DrawerContent className="px-4 pb-6">
+              <DrawerHeader className="px-0 pt-2 pb-3 text-left">
+                <DrawerTitle className="text-base font-bold">Class Sections</DrawerTitle>
+              </DrawerHeader>
+              <div className="grid grid-cols-3 gap-2.5">
+                {WORKFLOW_TABS.map(({ value, step, label, icon: Icon }) => {
+                  const isActive = activeTab === value;
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => {
+                        setActiveTab(value);
+                        setSectionsOpen(false);
+                      }}
+                      className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl border p-3 min-h-[82px] text-center transition-all active:scale-95 ${
+                        isActive
+                          ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                          : "border-border bg-card text-foreground hover:bg-muted/50"
+                      }`}
+                    >
+                      <div className="relative">
+                        <Icon className="h-5 w-5" />
+                        {step && (
+                          <span
+                            className={`absolute -top-2 -right-3 font-mono text-[9px] font-bold ${
+                              isActive ? "text-primary-foreground/80" : "text-muted-foreground"
+                            }`}
+                          >
+                            {step}
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[11px] font-semibold leading-tight">{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </DrawerContent>
+          </Drawer>
+        </div>
+
+        {/* Desktop Horizontal Tab Strip */}
+        <ScrollArea className="hidden md:block w-full border-b border-border">
           <TabsList className="flex w-max gap-1 bg-transparent p-0 pb-2.5 h-auto">
             {WORKFLOW_TABS.map(({ value, step, label, icon: Icon }) => (
               <TabsTrigger
                 key={value}
                 value={value}
-                className="gap-1.5 rounded-xl px-3 py-1.5 text-xs sm:text-sm text-muted-foreground hover:text-foreground data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:font-semibold data-[state=active]:shadow-xs transition-all"
+                className="gap-1.5 rounded-xl px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:font-semibold data-[state=active]:shadow-xs transition-all"
               >
                 {step && <span className="font-mono text-[10px] opacity-70">{step}</span>}
                 <Icon className="h-3.5 w-3.5 shrink-0" />

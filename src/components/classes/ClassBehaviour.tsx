@@ -625,7 +625,98 @@ export function ClassBehaviour({ classId }: ClassBehaviourProps) {
               />
             </div>
           </div>
-          <Table>
+          {/* Mobile Student Behaviour Cards */}
+          <div className="md:hidden space-y-3">
+            {filteredStudents.map((student) => {
+              const record = behaviour[student.id] || { rating: "satisfactory", comments: "" };
+              const isSaving = saving[student.id];
+              const isExpanded = expandedComments[student.id];
+              const studentPoints = calculateStudentBehaviourPoints(
+                allBehaviour.filter((b) => b.studentId === student.id),
+                allAttendance.filter((a) => a.studentId === student.id)
+              );
+
+              return (
+                <div key={student.id} className="rounded-2xl border border-border bg-card p-3.5 space-y-3">
+                  <div className="flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {student.photo ? (
+                        <img src={student.photo} alt={student.name} className="h-9 w-9 rounded-full object-cover shrink-0" />
+                      ) : (
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
+                          {student.name.charAt(0).toUpperCase()}
+                        </div>
+                      )}
+                      <span className="font-semibold text-sm text-foreground truncate">{student.name}</span>
+                    </div>
+                    <Badge variant="outline" className="font-mono text-xs tabular-nums shrink-0">
+                      {studentPoints} / {BASE_BEHAVIOUR_POINTS}
+                    </Badge>
+                  </div>
+
+                  <Select
+                    value={record.rating}
+                    onValueChange={(value) => handleRatingChange(student.id, value as BehaviourRating)}
+                    disabled={isSaving}
+                  >
+                    <SelectTrigger className={`w-full ${getRatingColor(record.rating)}`}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {RATING_OPTIONS.map((opt) => (
+                        <SelectItem key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+
+                  {isExpanded ? (
+                    <div className="space-y-1.5">
+                      <Textarea
+                        value={record.comments}
+                        maxLength={MAX_BEHAVIOUR_COMMENT_LENGTH}
+                        onChange={(e) => handleCommentsChange(student.id, e.target.value)}
+                        placeholder="Plain text note (max 80 chars)..."
+                        className="min-h-[60px] text-sm"
+                      />
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-mono text-muted-foreground tabular-nums">
+                          {record.comments.length}/{MAX_BEHAVIOUR_COMMENT_LENGTH}
+                        </span>
+                        <Button
+                          size="sm"
+                          onClick={async () => {
+                            const ok = await saveComments(student.id);
+                            if (ok) {
+                              setExpandedComments((prev) => ({ ...prev, [student.id]: false }));
+                            }
+                          }}
+                          disabled={isSaving}
+                        >
+                          Save Note
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="w-full justify-start text-xs text-muted-foreground"
+                      onClick={() => setExpandedComments((prev) => ({ ...prev, [student.id]: true }))}
+                    >
+                      <MessageSquare className="h-3.5 w-3.5 mr-1.5 shrink-0" />
+                      <span className="truncate">{record.comments || "Add behaviour comment"}</span>
+                    </Button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Desktop Table */}
+          <div className="hidden md:block">
+            <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Student</TableHead>
@@ -744,6 +835,7 @@ export function ClassBehaviour({ classId }: ClassBehaviourProps) {
               })}
             </TableBody>
           </Table>
+          </div>
         </CardContent>
       </Card>
     </div>

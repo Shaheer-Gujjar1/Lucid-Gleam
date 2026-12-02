@@ -433,50 +433,94 @@ export function ClassAttendance({ classId }: ClassAttendanceProps) {
               No students enrolled yet. Enroll students via QR in the 02 Students tab first.
             </p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Student</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead className="text-right">Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
+            <>
+              {/* Mobile Card List */}
+              <div className="md:hidden divide-y divide-border/60">
                 {filteredStudents.map((student) => {
                   const status = attendanceMap[student.id];
                   const isBlacklistedAbsent = blacklistedAbsentMap[student.id];
                   return (
-                    <TableRow key={student.id}>
-                      <TableCell className="font-medium">
-                        {getStudentDisplayName(student, duplicateNameIds)}
-                      </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
-                        {student.email || "—"}
-                      </TableCell>
-                      <TableCell className="text-right">
+                    <div key={student.id} className="flex items-center justify-between gap-3 py-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold text-sm text-foreground truncate">
+                          {getStudentDisplayName(student, duplicateNameIds)}
+                        </p>
+                        <p className="text-xs text-muted-foreground truncate">
+                          {student.email || "—"}
+                        </p>
+                      </div>
+                      <div className="shrink-0">
                         {isBlacklistedAbsent ? (
-                          <Badge variant="destructive" className="gap-1">
-                            Blacklisted · Absent (-2 pts)
+                          <Badge variant="destructive" className="text-[11px]">
+                            Blacklisted
                           </Badge>
                         ) : status === "present" ? (
-                          <Badge className="gap-1 bg-primary text-primary-foreground">
-                            <CheckCircle2 className="h-3 w-3" /> Present (QR)
+                          <Badge className="gap-1 bg-primary text-primary-foreground text-[11px]">
+                            <CheckCircle2 className="h-3 w-3" /> Present
                           </Badge>
                         ) : status === "late" ? (
-                          <Badge variant="secondary" className="gap-1">
-                            <Clock className="h-3 w-3" /> Late (QR)
+                          <Badge variant="secondary" className="gap-1 text-[11px]">
+                            <Clock className="h-3 w-3" /> Late
                           </Badge>
                         ) : (
-                          <Badge variant="outline" className="text-muted-foreground">
-                            Awaiting Scan
+                          <Badge variant="outline" className="text-muted-foreground text-[11px]">
+                            Awaiting
                           </Badge>
                         )}
-                      </TableCell>
-                    </TableRow>
+                      </div>
+                    </div>
                   );
                 })}
-              </TableBody>
-            </Table>
+              </div>
+
+              {/* Desktop Table */}
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Student</TableHead>
+                      <TableHead>Email</TableHead>
+                      <TableHead className="text-right">Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredStudents.map((student) => {
+                      const status = attendanceMap[student.id];
+                      const isBlacklistedAbsent = blacklistedAbsentMap[student.id];
+                      return (
+                        <TableRow key={student.id}>
+                          <TableCell className="font-medium">
+                            {getStudentDisplayName(student, duplicateNameIds)}
+                          </TableCell>
+                          <TableCell className="text-xs text-muted-foreground">
+                            {student.email || "—"}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {isBlacklistedAbsent ? (
+                              <Badge variant="destructive" className="gap-1">
+                                Blacklisted · Absent (-2 pts)
+                              </Badge>
+                            ) : status === "present" ? (
+                              <Badge className="gap-1 bg-primary text-primary-foreground">
+                                <CheckCircle2 className="h-3 w-3" /> Present (QR)
+                              </Badge>
+                            ) : status === "late" ? (
+                              <Badge variant="secondary" className="gap-1">
+                                <Clock className="h-3 w-3" /> Late (QR)
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline" className="text-muted-foreground">
+                                Awaiting Scan
+                              </Badge>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
           )}
           {scans.length > 0 && (
             <p className="text-[11px] text-muted-foreground mt-3">

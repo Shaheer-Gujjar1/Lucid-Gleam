@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Plus, Settings, Trash2, Save, Calculator, FileSpreadsheet, RefreshCw, AlertCircle, Download, FileDown } from "lucide-react";
+import { Plus, Settings, Trash2, Save, Calculator, FileSpreadsheet, RefreshCw, AlertCircle, Download, FileDown, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import {
   MAX_TOTAL_MARKS,
@@ -207,6 +207,7 @@ export function MarksSheet({ classId }: MarksSheetProps) {
   const [newColumnMax, setNewColumnMax] = useState(10);
   const [newColumnType, setNewColumnType] = useState<"auto" | "manual">("auto");
   const [newColumnSource, setNewColumnSource] = useState<MarksColumn["autoSource"]>("assignments");
+  const [expandedStudentId, setExpandedStudentId] = useState<string | null>(null);
 
   useEffect(() => {
     loadData();
@@ -798,8 +799,98 @@ export function MarksSheet({ classId }: MarksSheetProps) {
         </div>
       </div>
 
-      {/* Marks Table */}
-      <Card>
+      {/* Mobile Expandable Student Marks Cards */}
+      <div className="md:hidden space-y-2.5">
+        {students.map((student) => {
+          const totals = getStudentTotals(student.id);
+          const percentage = maxTotal > 0 ? (totals.total / maxTotal) * 100 : 0;
+          const gradeInfo = getGradeLabel(percentage);
+          const isExpanded = expandedStudentId === student.id;
+
+          return (
+            <Card key={student.id} className="overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setExpandedStudentId(isExpanded ? null : student.id)}
+                className="flex w-full items-center justify-between gap-3 p-4 text-left active:bg-muted/50 transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <Avatar className="h-9 w-9 shrink-0">
+                    <AvatarImage src={student.photo} />
+                    <AvatarFallback className="text-xs font-semibold">
+                      {student.name.split(" ").map((n) => n[0]).join("")}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="min-w-0">
+                    <p className="font-semibold text-sm text-foreground truncate">{student.name}</p>
+                    <p className="text-xs text-muted-foreground tabular-nums">
+                      Sessional: {totals.sessional}/{maxSessional}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Badge variant="secondary" className={`font-mono tabular-nums ${gradeInfo.color}`}>
+                    {totals.total}/{maxTotal} · {gradeInfo.grade}
+                  </Badge>
+                  <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${isExpanded ? "rotate-180" : ""}`} />
+                </div>
+              </button>
+
+              {isExpanded && (
+                <div className="border-t border-border/70 px-4 py-3 space-y-2.5 bg-muted/20">
+                  {config.sessional.columns.map((col) => {
+                    const mark = getMarkForColumn(student.id, col.id, false);
+                    const isAuto = col.type === "auto";
+                    return (
+                      <div key={col.id} className="flex items-center justify-between gap-3 text-sm">
+                        <div className="min-w-0">
+                          <span className="font-medium text-foreground">{col.name}</span>
+                          <span className="text-xs text-muted-foreground ml-1.5">/{col.maxMarks}</span>
+                          {isAuto && <Badge variant="outline" className="ml-2 text-[10px]">Auto</Badge>}
+                        </div>
+                        {isAuto ? (
+                          <span className="font-mono font-semibold tabular-nums">{mark}</span>
+                        ) : (
+                          <Input
+                            type="number"
+                            value={manualMarks[student.id]?.[col.id] || ""}
+                            onChange={(e) => updateManualMark(student.id, col.id, Number(e.target.value))}
+                            className="w-20 h-9 text-center font-mono"
+                            min={0}
+                            max={col.maxMarks}
+                            placeholder="0"
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {config.exams.map((exam) => (
+                    <div key={exam.id} className="flex items-center justify-between gap-3 text-sm pt-1 border-t border-border/50">
+                      <div className="min-w-0">
+                        <span className="font-medium text-foreground">{exam.name}</span>
+                        <span className="text-xs text-muted-foreground ml-1.5">/{exam.maxMarks}</span>
+                      </div>
+                      <Input
+                        type="number"
+                        value={manualMarks[student.id]?.[exam.id] || ""}
+                        onChange={(e) => updateManualMark(student.id, exam.id, Number(e.target.value))}
+                        className="w-20 h-9 text-center font-mono"
+                        min={0}
+                        max={exam.maxMarks}
+                        placeholder="0"
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+          );
+        })}
+      </div>
+
+      {/* Desktop Marks Table */}
+      <Card className="hidden md:block">
         <CardContent className="p-0">
           <ScrollArea className="w-full">
             <div className="min-w-[800px]">

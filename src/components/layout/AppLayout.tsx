@@ -1,17 +1,20 @@
 import { AppSidebar } from "./AppSidebar";
 import { Footer } from "./Footer";
 import { Outlet, useNavigate, useLocation } from "react-router-dom";
-import { GraduationCap, Bell, Search, User, AlertTriangle, Clock, Calendar, CheckCheck, Menu, Ban } from "lucide-react";
+import { GraduationCap, Bell, Search, User, AlertTriangle, Clock, Calendar, CheckCheck, Menu, Ban, Home, FolderOpen, Settings as SettingsIcon, QrCode, ArrowLeft } from "lucide-react";
+import { QrScannerDialog } from "@/components/QrScannerDialog";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
+import {
+  ResponsiveDialog,
+  ResponsiveDialogContent,
+  ResponsiveDialogDescription,
+  ResponsiveDialogHeader,
+  ResponsiveDialogTitle,
+} from "@/components/ui/responsive-dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { useState, useEffect, useRef } from "react";
@@ -43,6 +46,7 @@ export function AppLayout() {
   const { profile } = useAuth();
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileScannerOpen, setMobileScannerOpen] = useState(false);
   const [classes, setClasses] = useState<Class[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -255,42 +259,171 @@ export function AppLayout() {
       (profile?.role === "student" || n.type === "overdue" || n.type === "today")
   ).length;
 
+  const isStudent = profile?.role === "student";
+  const isMobile = useIsMobile();
+  const isNestedRoute =
+    location.pathname.includes("/institute/") ||
+    location.pathname.includes("/class/") ||
+    location.pathname === "/join";
+
+  const getMobileTitle = () => {
+    if (location.pathname === "/") return isStudent ? "My Classes" : "Institutes";
+    if (location.pathname.includes("/class/")) return "Class Workspace";
+    if (location.pathname.includes("/institute/")) return "Classes";
+    if (location.pathname === "/files") return "Files";
+    if (location.pathname === "/reminders") return "Reminders";
+    if (location.pathname === "/settings") return "Settings";
+    if (location.pathname === "/join") return "Join Class";
+    return "Mark Me";
+  };
+
+  const renderNotificationsBody = () => (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <h4 className="font-semibold text-foreground text-sm">
+          {isStudent ? "Notifications" : "Upcoming Deadlines"}
+        </h4>
+        {displayedNotifications.some((n) => !n.isRead) && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 gap-1 text-xs"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleMarkAllAsRead();
+            }}
+          >
+            <CheckCheck className="h-3.5 w-3.5" />
+            Mark all read
+          </Button>
+        )}
+      </div>
+      {displayedNotifications.length === 0 ? (
+        <p className="text-sm text-muted-foreground py-6 text-center">
+          {isStudent ? "No notifications yet" : "No upcoming deadlines"}
+        </p>
+      ) : (
+        <div className="space-y-2 max-h-[55dvh] md:max-h-80 overflow-y-auto pr-0.5">
+          {displayedNotifications.map((notification) => (
+            <div
+              key={notification.id}
+              className={`flex items-start gap-3 p-2.5 rounded-xl hover:bg-muted/60 active:bg-muted/70 cursor-pointer transition-colors ${
+                notification.isRead ? "opacity-60" : ""
+              }`}
+              onClick={() => {
+                if (!notification.isRead) {
+                  dismissNotification(notification.id);
+                  setDismissedIds(getDismissedNotifications());
+                  setNotifications((prev) =>
+                    prev.map((n) => (n.id === notification.id ? { ...n, isRead: true } : n))
+                  );
+                }
+                if (isStudent) {
+                  setNotifPopoverOpen(false);
+                  setSelectedNotif(notification);
+                  return;
+                }
+                const cls = classes.find((c) => c.id === notification.classId);
+                if (cls) {
+                  setNotifPopoverOpen(false);
+                  navigate(`/institute/${cls.instituteId}/class/${cls.id}?tab=tasks&taskId=${notification.id}`);
+                }
+              }}
+            >
+              {getNotificationIcon(notification.type)}
+              <div className="flex-1 min-w-0">
+                <p className={`text-sm text-foreground truncate ${notification.isRead ? "font-normal" : "font-semibold"}`}>
+                  {notification.title}
+                </p>
+                <p className="text-xs text-muted-foreground line-clamp-2">{notification.description}</p>
+                <Badge
+                  variant={
+                    notification.type === "overdue" ||
+                    notification.type === "warning" ||
+                    notification.type === "blacklist" ||
+                    notification.type === "kicked"
+                      ? "destructive"
+                      : "secondary"
+                  }
+                  className="text-[11px] mt-1.5"
+                >
+                  {notification.time}
+                </Badge>
+              </div>
+              {!notification.isRead && <div className="h-2 w-2 rounded-full bg-primary shrink-0 mt-1.5" />}
+            </div>
+          ))}
+        </div>
+      )}
+      {!isStudent && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="w-full"
+          onClick={() => {
+            setNotifPopoverOpen(false);
+            navigate("/reminders");
+          }}
+        >
+          View all reminders
+        </Button>
+      )}
+    </div>
+  );
+
   return (
-    <div className="min-h-screen flex w-full bg-background text-foreground">
+    <div className="min-h-[100dvh] flex w-full bg-background text-foreground">
       <AppSidebar isDark={isDark} onToggleTheme={toggleTheme} />
 
-      <div className="flex-1 flex flex-col min-w-0 min-h-screen">
-        {/* Floating Editorial Topbar */}
-        <header className="sticky top-3 z-30 h-14 mx-4 sm:mx-8 mt-3 rounded-2xl border border-border/80 bg-card/85 backdrop-blur-md shadow-sm">
-          <div className="h-full max-w-[1320px] mx-auto flex items-center justify-between gap-4 px-4 sm:px-6">
-            <div className="flex items-center gap-3">
-              {/* Mobile Menu Drawer */}
-              <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
-                <SheetTrigger asChild>
-                  <Button variant="ghost" size="icon" className="md:hidden text-foreground" aria-label="Open menu">
-                    <Menu className="h-5 w-5" />
-                  </Button>
-                </SheetTrigger>
-                <SheetContent side="left" className="p-0 w-72 border-r-sidebar-border bg-sidebar">
-                  <AppSidebar
-                    isDark={isDark}
-                    onToggleTheme={toggleTheme}
-                    onNavigate={() => setMobileMenuOpen(false)}
-                    mobile
-                  />
-                </SheetContent>
-              </Sheet>
+      <div className="flex-1 flex flex-col min-w-0 min-h-[100dvh]">
+        {/* Mobile Flat 56px Top App Bar / Desktop Floating Editorial Topbar */}
+        <header className="sticky top-0 md:top-3 z-30 h-14 md:mx-8 md:mt-3 md:rounded-2xl border-b md:border border-border/80 bg-card/95 md:bg-card/90 backdrop-blur-md shadow-xs md:shadow-sm pt-safe md:pt-0">
+          <div className="h-full max-w-[1320px] mx-auto flex items-center justify-between gap-2 sm:gap-4 px-2.5 sm:px-6">
+            <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
+              {/* Mobile Left Navigation: Back button on nested routes, Hamburger drawer on root routes */}
+              {isNestedRoute ? (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => navigate(-1)}
+                  className="md:hidden h-11 w-11 shrink-0 text-foreground"
+                  aria-label="Go back"
+                >
+                  <ArrowLeft className="h-5 w-5" />
+                </Button>
+              ) : (
+                <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+                  <SheetTrigger asChild>
+                    <Button variant="ghost" size="icon" className="md:hidden h-11 w-11 shrink-0 text-foreground" aria-label="Open menu">
+                      <Menu className="h-5 w-5" />
+                    </Button>
+                  </SheetTrigger>
+                  <SheetContent side="left" className="p-0 w-72 border-r-sidebar-border bg-sidebar">
+                    <AppSidebar
+                      isDark={isDark}
+                      onToggleTheme={toggleTheme}
+                      onNavigate={() => setMobileMenuOpen(false)}
+                      mobile
+                    />
+                  </SheetContent>
+                </Sheet>
+              )}
 
-              {/* Uppercase Breadcrumb */}
-              <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+              {/* Mobile Page Title */}
+              <span className="md:hidden text-base font-bold tracking-tight text-foreground truncate">
+                {getMobileTitle()}
+              </span>
+
+              {/* Desktop Uppercase Breadcrumb */}
+              <div className="hidden md:flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground truncate">
                 <span>WORKSPACE</span>
                 <span className="opacity-50">/</span>
-                <span className="text-foreground">{getBreadcrumbSection()}</span>
+                <span className="text-foreground truncate">{getBreadcrumbSection()}</span>
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5 sm:gap-3">
-              {/* Search Pill */}
+            <div className="flex items-center gap-1 sm:gap-3 shrink-0">
+              {/* Desktop Search Pill */}
               <button
                 type="button"
                 onClick={() => setSearchOpen(true)}
@@ -307,120 +440,175 @@ export function AppLayout() {
                 variant="ghost"
                 size="icon"
                 onClick={() => setSearchOpen(true)}
-                className="sm:hidden text-muted-foreground hover:text-foreground"
+                className="sm:hidden h-11 w-11 text-muted-foreground hover:text-foreground"
                 aria-label="Search"
               >
-                <Search className="h-4 w-4" />
+                <Search className="h-5 w-5" />
               </Button>
 
-              {/* Notifications Popover */}
-              <Popover open={notifPopoverOpen} onOpenChange={setNotifPopoverOpen}>
-                <PopoverTrigger asChild>
+              {/* Notifications: Bottom Sheet on mobile, Popover on desktop */}
+              {isMobile ? (
+                <>
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-9 w-9 text-muted-foreground hover:text-foreground relative"
+                    onClick={() => setNotifPopoverOpen(true)}
+                    className="h-11 w-11 text-muted-foreground hover:text-foreground relative"
                     aria-label="View notifications"
                   >
-                    <Bell className="h-4 w-4" />
+                    <Bell className="h-5 w-5" />
                     {unreadCount > 0 && (
-                      <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-destructive ring-2 ring-background" />
+                      <span className="absolute top-2.5 right-2.5 h-2 w-2 rounded-full bg-destructive ring-2 ring-background" />
                     )}
                   </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-[calc(100vw-2rem)] sm:w-80 max-w-80 bg-popover border-border shadow-lg" align="end">
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <h4 className="font-semibold text-foreground text-sm">
-                        {profile?.role === "student" ? "Notifications" : "Upcoming Deadlines"}
-                      </h4>
-                      {displayedNotifications.some((n) => !n.isRead) && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 gap-1 text-xs"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleMarkAllAsRead();
-                          }}
-                        >
-                          <CheckCheck className="h-3 w-3" />
-                          Mark all read
-                        </Button>
+                  <Drawer open={notifPopoverOpen} onOpenChange={setNotifPopoverOpen}>
+                    <DrawerContent className="px-4 pb-6">
+                      <DrawerHeader className="px-0 pt-2 pb-1 text-left">
+                        <DrawerTitle className="sr-only">Notifications</DrawerTitle>
+                      </DrawerHeader>
+                      {renderNotificationsBody()}
+                    </DrawerContent>
+                  </Drawer>
+                </>
+              ) : (
+                <Popover open={notifPopoverOpen} onOpenChange={setNotifPopoverOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-9 w-9 text-muted-foreground hover:text-foreground relative"
+                      aria-label="View notifications"
+                    >
+                      <Bell className="h-4 w-4" />
+                      {unreadCount > 0 && (
+                        <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-destructive ring-2 ring-background" />
                       )}
-                    </div>
-                    {displayedNotifications.length === 0 ? (
-                      <p className="text-sm text-muted-foreground py-4 text-center">
-                        {profile?.role === "student" ? "No notifications yet" : "No upcoming deadlines"}
-                      </p>
-                    ) : (
-                      <div className="space-y-2 max-h-80 overflow-y-auto">
-                        {displayedNotifications.map((notification) => (
-                          <div
-                            key={notification.id}
-                            className={`flex items-start gap-3 p-2 rounded-xl hover:bg-muted/60 cursor-pointer transition-colors ${notification.isRead ? "opacity-60" : ""
-                              }`}
-                            onClick={() => {
-                              if (!notification.isRead) {
-                                dismissNotification(notification.id);
-                                setDismissedIds(getDismissedNotifications());
-                                setNotifications((prev) =>
-                                  prev.map((n) => (n.id === notification.id ? { ...n, isRead: true } : n))
-                                );
-                              }
-                              if (profile?.role === "student") {
-                                setNotifPopoverOpen(false);
-                                setSelectedNotif(notification);
-                                return;
-                              }
-                              const cls = classes.find((c) => c.id === notification.classId);
-                              if (cls) {
-                                setNotifPopoverOpen(false);
-                                navigate(`/institute/${cls.instituteId}/class/${cls.id}?tab=tasks&taskId=${notification.id}`);
-                              }
-                            }}
-                          >
-                            {getNotificationIcon(notification.type)}
-                            <div className="flex-1 min-w-0">
-                              <p className={`text-sm text-foreground truncate ${notification.isRead ? "font-normal" : "font-semibold"}`}>
-                                {notification.title}
-                              </p>
-                              <p className="text-xs text-muted-foreground line-clamp-1">{notification.description}</p>
-                              <Badge
-                                variant={
-                                  notification.type === "overdue" ||
-                                  notification.type === "warning" ||
-                                  notification.type === "blacklist"
-                                    ? "destructive"
-                                    : "secondary"
-                                }
-                                className="text-[11px] mt-1"
-                              >
-                                {notification.time}
-                              </Badge>
-                            </div>
-                            {!notification.isRead && <div className="h-2 w-2 rounded-full bg-primary shrink-0 mt-1" />}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    {profile?.role !== "student" && (
-                      <Button variant="outline" size="sm" className="w-full" onClick={() => navigate("/reminders")}>
-                        View all reminders
-                      </Button>
-                    )}
-                  </div>
-                </PopoverContent>
-              </Popover>
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-80 bg-popover border-border shadow-lg" align="end">
+                    {renderNotificationsBody()}
+                  </PopoverContent>
+                </Popover>
+              )}
             </div>
           </div>
         </header>
 
-        <main className="flex-1 w-full max-w-[1320px] mx-auto px-5 sm:px-10 py-8 sm:py-10 animate-fade-in-up">
+        <main className="flex-1 w-full max-w-[1320px] mx-auto px-4 sm:px-10 py-5 sm:py-10 pb-24 md:pb-10 animate-fade-in-up">
           <Outlet />
         </main>
 
-        <Footer />
+        <div className="hidden md:block">
+          <Footer />
+        </div>
+
+        {/* Native Android-style Mobile Bottom Navigation */}
+        <nav
+          aria-label="Mobile Navigation"
+          className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-border/80 bg-card/95 backdrop-blur-xl pb-safe shadow-[0_-4px_20px_rgba(0,0,0,0.06)]"
+        >
+          {isStudent ? (
+            <div className="flex flex-row items-center justify-around px-1 pt-1.5">
+              <button
+                type="button"
+                onClick={() => navigate("/")}
+                className={`flex flex-1 flex-col items-center justify-center gap-1 min-h-[50px] rounded-xl text-[10px] font-semibold transition-all duration-200 active:scale-95 ${
+                  location.pathname === "/" || location.pathname.startsWith("/class/")
+                    ? "text-foreground"
+                    : "text-muted-foreground"
+                }`}
+              >
+                <span
+                  className={`flex h-7 w-11 items-center justify-center rounded-full transition-colors ${
+                    location.pathname === "/" || location.pathname.startsWith("/class/")
+                      ? "bg-primary text-primary-foreground shadow-xs"
+                      : ""
+                  }`}
+                >
+                  <Home className="h-4 w-4" />
+                </span>
+                <span>Classes</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setMobileScannerOpen(true)}
+                className="flex flex-1 flex-col items-center justify-center gap-1 min-h-[50px] rounded-xl text-[10px] font-semibold text-foreground transition-transform active:scale-95"
+              >
+                <span className="flex h-10 w-12 -mt-3 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-md ring-4 ring-card">
+                  <QrCode className="h-5 w-5" />
+                </span>
+                <span>Scan QR</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setNotifPopoverOpen(true)}
+                className={`relative flex flex-1 flex-col items-center justify-center gap-1 min-h-[50px] rounded-xl text-[10px] font-semibold transition-all duration-200 active:scale-95 ${
+                  notifPopoverOpen ? "text-foreground" : "text-muted-foreground"
+                }`}
+              >
+                <span className="relative flex h-7 w-11 items-center justify-center rounded-full">
+                  <Bell className="h-4 w-4" />
+                  {unreadCount > 0 && (
+                    <span className="absolute top-1 right-2.5 h-2 w-2 rounded-full bg-destructive ring-2 ring-card" />
+                  )}
+                </span>
+                <span>Alerts</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigate("/settings")}
+                className={`flex flex-1 flex-col items-center justify-center gap-1 min-h-[50px] rounded-xl text-[10px] font-semibold transition-all duration-200 active:scale-95 ${
+                  location.pathname === "/settings" ? "text-foreground" : "text-muted-foreground"
+                }`}
+              >
+                <span
+                  className={`flex h-7 w-11 items-center justify-center rounded-full transition-colors ${
+                    location.pathname === "/settings"
+                      ? "bg-primary text-primary-foreground shadow-xs"
+                      : ""
+                  }`}
+                >
+                  <SettingsIcon className="h-4 w-4" />
+                </span>
+                <span>Settings</span>
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-row items-center justify-around px-2 pt-1.5">
+              {[
+                { label: "Home", path: "/", icon: Home, active: location.pathname === "/" || location.pathname.startsWith("/institute/") },
+                { label: "Files", path: "/files", icon: FolderOpen, active: location.pathname === "/files" },
+                { label: "Reminders", path: "/reminders", icon: Bell, active: location.pathname === "/reminders" },
+                { label: "Settings", path: "/settings", icon: SettingsIcon, active: location.pathname === "/settings" },
+              ].map(({ label, path, icon: Icon, active }) => (
+                <button
+                  key={path}
+                  type="button"
+                  onClick={() => navigate(path)}
+                  className={`flex flex-1 flex-col items-center justify-center gap-1 min-h-[50px] rounded-xl text-[10px] font-semibold transition-all duration-200 active:scale-95 ${
+                    active ? "text-foreground" : "text-muted-foreground"
+                  }`}
+                >
+                  <span
+                    className={`flex h-7 w-11 items-center justify-center rounded-full transition-colors ${
+                      active ? "bg-primary text-primary-foreground shadow-xs" : ""
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </nav>
+
+        {isStudent && (
+          <QrScannerDialog open={mobileScannerOpen} onOpenChange={setMobileScannerOpen} />
+        )}
       </div>
 
       {/* Search Command Dialog */ }
@@ -462,30 +650,31 @@ export function AppLayout() {
     </CommandList>
   </CommandDialog>
 
-  <Dialog open={!!selectedNotif} onOpenChange={(open) => !open && setSelectedNotif(null)}>
-    <DialogContent className="sm:max-w-md">
+  <ResponsiveDialog open={!!selectedNotif} onOpenChange={(open) => !open && setSelectedNotif(null)}>
+    <ResponsiveDialogContent className="sm:max-w-md">
       {selectedNotif && (
         <>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 pr-6">
+          <ResponsiveDialogHeader>
+            <ResponsiveDialogTitle className="flex items-center gap-2 pr-6">
               {getNotificationIcon(selectedNotif.type)}
               <span>{selectedNotif.title}</span>
-            </DialogTitle>
-            <DialogDescription className="text-xs">
+            </ResponsiveDialogTitle>
+            <ResponsiveDialogDescription className="text-xs">
               {selectedNotif.time}
-            </DialogDescription>
-          </DialogHeader>
+            </ResponsiveDialogDescription>
+          </ResponsiveDialogHeader>
           <div className="space-y-4">
             <p className="text-sm text-foreground whitespace-pre-wrap rounded-xl bg-muted/40 p-3.5 leading-relaxed">
               {selectedNotif.description}
             </p>
             <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setSelectedNotif(null)}>
+              <Button variant="outline" className="flex-1 sm:flex-initial" onClick={() => setSelectedNotif(null)}>
                 Close
               </Button>
               {selectedNotif.type !== "kicked" && (
                 <Button
                   variant="glow"
+                  className="flex-1 sm:flex-initial"
                   onClick={() => {
                     const classId = selectedNotif.classId;
                     setSelectedNotif(null);
@@ -499,8 +688,8 @@ export function AppLayout() {
           </div>
         </>
       )}
-    </DialogContent>
-  </Dialog>
+    </ResponsiveDialogContent>
+  </ResponsiveDialog>
     </div >
   );
 }

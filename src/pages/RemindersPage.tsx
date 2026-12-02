@@ -128,14 +128,14 @@ export default function RemindersPage() {
   }
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between pb-4 border-b border-border">
+    <div className="space-y-5 sm:space-y-8">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between pb-3 sm:pb-4 border-b border-border">
         <div className="flex items-start gap-3">
           <Button
             variant="ghost"
             size="icon"
             onClick={() => navigate(-1)}
-            className="mt-1 shrink-0 text-muted-foreground hover:text-foreground"
+            className="hidden md:inline-flex mt-1 shrink-0 text-muted-foreground hover:text-foreground"
             aria-label="Go back"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -144,14 +144,14 @@ export default function RemindersPage() {
             <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground mb-1">
               Deadlines &amp; Alerts
             </p>
-            <h1 className="text-3xl sm:text-4xl font-extrabold text-foreground tracking-tight">Reminders</h1>
-            <p className="text-sm text-muted-foreground mt-1">
+            <h1 className="text-2xl sm:text-4xl font-extrabold text-foreground tracking-tight">Reminders</h1>
+            <p className="text-xs sm:text-sm text-muted-foreground mt-1">
               Track upcoming quizzes, assignments, and project deadlines across all classes.
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1">
           {(
             [
               { id: "all", label: `All (${reminders.length})` },
@@ -165,7 +165,7 @@ export default function RemindersPage() {
               variant={filter === f.id ? "default" : "outline"}
               size="sm"
               onClick={() => setFilter(f.id)}
-              className="text-xs tabular-nums"
+              className="text-xs tabular-nums shrink-0"
             >
               {f.label}
             </Button>

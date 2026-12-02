@@ -17,12 +17,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+  ResponsiveDialog,
+  ResponsiveDialogContent,
+  ResponsiveDialogDescription,
+  ResponsiveDialogHeader,
+  ResponsiveDialogTitle,
+} from "@/components/ui/responsive-dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Skeleton } from "@/components/ui/skeleton";
 import { EditorialGuidePanel } from "@/components/ui/EditorialGuidePanel";
 import { QrScannerDialog } from "@/components/QrScannerDialog";
 import { useAuth } from "@/contexts/AuthContext";
@@ -361,10 +363,28 @@ export default function StudentClassPage() {
       b.lectureNumber - a.lectureNumber
   );
 
+  const gradedScoresPct = taskItems
+    .filter((i) => i.grade && i.task.maxScore > 0)
+    .map((i) => (i.grade!.score / i.task.maxScore) * 100);
+  const avgGradePct =
+    gradedScoresPct.length > 0
+      ? Math.round(gradedScoresPct.reduce((a, b) => a + b, 0) / gradedScoresPct.length)
+      : null;
+
   if (loading) {
     return (
-      <div className="flex h-64 items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+      <div className="space-y-5">
+        <div className="space-y-2 pb-3 border-b border-border">
+          <Skeleton className="h-7 w-48" />
+          <Skeleton className="h-4 w-32" />
+        </div>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <Skeleton className="h-24 rounded-2xl" />
+          <Skeleton className="h-24 rounded-2xl" />
+          <Skeleton className="h-24 rounded-2xl" />
+          <Skeleton className="h-24 rounded-2xl" />
+        </div>
+        <Skeleton className="h-56 rounded-2xl" />
       </div>
     );
   }
@@ -385,21 +405,282 @@ export default function StudentClassPage() {
     );
   }
 
+  const subjectStatsCard =
+    subjectStats.length > 0 ? (
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center justify-between text-base">
+            <span className="flex items-center gap-2">
+              <Calendar className="h-4 w-4 text-primary" />
+              Subject-wise Attendance
+            </span>
+            <span className="text-xs font-normal text-muted-foreground">
+              Min {ATTENDANCE_WARNING_THRESHOLD}%
+            </span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {subjectStats.map((sub) => (
+            <div key={sub.subjectName} className="space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-foreground">{sub.subjectName}</span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-muted-foreground tabular-nums">
+                    {sub.present}/{sub.total} ({sub.rate}%)
+                  </span>
+                  {sub.belowThreshold && (
+                    <Badge variant="destructive" className="text-[10px]">
+                      Attend {sub.classesNeeded} more
+                    </Badge>
+                  )}
+                </div>
+              </div>
+              <Progress value={sub.rate} className="h-1.5" />
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+    ) : null;
+
+  const attendanceHistoryCard = (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="flex items-center justify-between text-base">
+          <span className="flex items-center gap-2">
+            <QrCode className="h-4 w-4 text-primary" />
+            Attendance History
+          </span>
+          <span className="text-xs font-normal text-muted-foreground">
+            {mergedHistory.length} record{mergedHistory.length === 1 ? "" : "s"}
+          </span>
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        {mergedHistory.length === 0 ? (
+          <div className="py-8 text-center space-y-2">
+            <p className="text-sm font-medium text-foreground">No attendance records yet</p>
+            <p className="text-xs text-muted-foreground">
+              Use Scan QR when your teacher displays the live lecture QR code.
+            </p>
+          </div>
+        ) : (
+          <div className="divide-y divide-border/60">
+            {mergedHistory.map((rec) => {
+              const formattedDate = new Date(`${rec.date}T00:00:00`).toLocaleDateString(undefined, {
+                weekday: "short",
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+              });
+              const scannedTime = rec.scannedAt
+                ? new Date(rec.scannedAt).toLocaleTimeString(undefined, {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })
+                : null;
+              return (
+                <div
+                  key={rec.id}
+                  className="flex items-center justify-between gap-3 py-3 text-sm"
+                >
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-semibold text-foreground">
+                        Lecture {String(rec.lectureNumber).padStart(2, "0")}
+                      </span>
+                      {rec.subjectName && (
+                        <Badge variant="secondary" className="text-[11px] font-medium">
+                          {rec.subjectName}
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {formattedDate}
+                      {rec.lectureTime ? ` · ${rec.lectureTime}` : ""}
+                      {scannedTime ? ` · ${scannedTime}` : ""}
+                    </p>
+                  </div>
+                  <Badge
+                    variant={rec.status === "present" ? "default" : "secondary"}
+                    className="gap-1 capitalize shrink-0"
+                  >
+                    {rec.status === "present" && <CheckCircle2 className="h-3 w-3" />}
+                    {rec.status}
+                  </Badge>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+
+  const tasksListCard = (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="flex items-center justify-between text-base">
+          <span className="flex items-center gap-2">
+            <ClipboardList className="h-4 w-4 text-primary" />
+            Tasks &amp; Marks
+          </span>
+          <span className="text-xs font-normal text-muted-foreground">
+            {gradedCount} / {totalTasksCount} graded
+          </span>
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        {taskItems.length === 0 ? (
+          <p className="py-6 text-center text-xs text-muted-foreground">
+            No tasks assigned in this class yet.
+          </p>
+        ) : (
+          <div className="divide-y divide-border/60">
+            {taskItems.map(({ task, grade }) => {
+              const typeLabel =
+                task.customTypeLabel ||
+                task.type.replace("_", " ").replace(/\b\w/g, (c) => c.toUpperCase());
+              const pct =
+                grade && task.maxScore > 0 ? Math.round((grade.score / task.maxScore) * 100) : null;
+              return (
+                <button
+                  key={task.id}
+                  type="button"
+                  onClick={() => setSelectedTaskItem({ task, grade })}
+                  className="w-full text-left flex items-center justify-between gap-3 py-3 px-2 -mx-2 rounded-xl hover:bg-muted/50 active:bg-muted/70 transition-colors"
+                >
+                  <div className="space-y-1 min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-semibold text-sm text-foreground truncate">
+                        {task.title}
+                      </span>
+                      <Badge variant="secondary" className="text-[11px]">
+                        {typeLabel}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {task.dueDate ? `Due ${new Date(task.dueDate).toLocaleDateString()}` : "No due date"}
+                      {" · "}Max {task.maxScore}
+                    </p>
+                  </div>
+                  <div className="shrink-0">
+                    {grade ? (
+                      <Badge className="font-mono tabular-nums">
+                        {grade.score}/{task.maxScore} ({pct}%)
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline" className="text-muted-foreground">
+                        Pending
+                      </Badge>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+
+  const behaviourHistoryCard = showBehaviourHistory ? (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="flex items-center justify-between text-base">
+          <span className="flex items-center gap-2">
+            <Heart className="h-4 w-4 text-primary" />
+            Behaviour History Log
+          </span>
+          <span className="text-xs font-normal text-muted-foreground">
+            {behaviourLog.length} entr{behaviourLog.length === 1 ? "y" : "ies"}
+          </span>
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        {behaviourLog.length === 0 ? (
+          <p className="py-6 text-center text-xs text-muted-foreground">
+            No behaviour entries recorded yet.
+          </p>
+        ) : (
+          <div className="divide-y divide-border/60">
+            {behaviourLog.map((item) => (
+              <div key={item.id} className="flex items-start justify-between gap-3 py-3 text-sm">
+                <div className="space-y-0.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold capitalize text-foreground">{item.label}</span>
+                    {item.subjectName && (
+                      <Badge variant="secondary" className="text-[11px]">
+                        {item.subjectName}
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Lecture {String(item.lectureNumber).padStart(2, "0")} · {item.date}
+                  </p>
+                  {item.note && <p className="text-xs text-foreground/80 pt-0.5">{item.note}</p>}
+                </div>
+                <Badge
+                  variant={item.delta < 0 ? "destructive" : item.delta > 0 ? "default" : "secondary"}
+                  className="font-mono shrink-0"
+                >
+                  {item.delta > 0 ? `+${item.delta}` : item.delta} pts
+                </Badge>
+              </div>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  ) : null;
+
+  const noticesCard =
+    classNotifs.length > 0 ? (
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Bell className="h-4 w-4 text-primary" />
+            Tasks &amp; Teacher Notices
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="divide-y divide-border/60">
+          {classNotifs.map((n) => (
+            <div key={n.id} className="flex items-start gap-3 py-3 text-sm">
+              {n.kind === "blacklist" ? (
+                <Ban className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
+              ) : n.kind === "warning" ? (
+                <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
+              ) : (
+                <ClipboardList className="h-4 w-4 text-primary shrink-0 mt-0.5" />
+              )}
+              <div className="space-y-0.5 min-w-0">
+                <p className="font-semibold text-foreground">{n.title}</p>
+                <p className="text-xs text-muted-foreground">{n.message}</p>
+                <p className="text-[11px] text-muted-foreground/80">
+                  {n.dueDate ? `Due ${n.dueDate} · ` : ""}
+                  {new Date(n.createdAt).toLocaleString()}
+                </p>
+              </div>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+    ) : null;
+
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between pb-4 border-b border-border">
-        <div className="space-y-2">
+    <div className="space-y-5 sm:space-y-8">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between pb-3 sm:pb-4 border-b border-border">
+        <div className="space-y-1.5">
           <Button
             variant="ghost"
             size="sm"
-            className="gap-1.5 -ml-2 text-muted-foreground hover:text-foreground"
+            className="hidden md:inline-flex gap-1.5 -ml-2 text-muted-foreground hover:text-foreground"
             onClick={() => navigate("/")}
           >
             <ArrowLeft className="h-4 w-4" />
             Back to Classes
           </Button>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-3xl sm:text-4xl font-extrabold text-foreground tracking-tight">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl sm:text-4xl font-extrabold text-foreground tracking-tight">
               {syncedClassMeta?.name ?? classData.name}
             </h1>
             {(syncedClassMeta?.subject ?? classData.subject) && (
@@ -411,7 +692,7 @@ export default function StudentClassPage() {
           {(() => {
             const teacherName = syncedClassMeta?.teacherName ?? classData.teacherName;
             return teacherName && !isSapId(teacherName) ? (
-              <p className="text-sm text-muted-foreground">
+              <p className="text-xs sm:text-sm text-muted-foreground">
                 Teacher: {teacherName}
               </p>
             ) : null;
@@ -420,7 +701,7 @@ export default function StudentClassPage() {
 
         <Button
           variant="glow"
-          className="gap-2 px-5"
+          className="hidden md:inline-flex gap-2 px-5"
           onClick={() => setScannerOpen(true)}
         >
           <Camera className="h-4 w-4" />
@@ -429,7 +710,7 @@ export default function StudentClassPage() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_300px] items-start">
-        <div className="space-y-6">
+        <div className="space-y-6 min-w-0">
           {activeBans.length > 0 && (
             <div className="space-y-2">
               {activeBans.map((ban) => (
@@ -452,15 +733,16 @@ export default function StudentClassPage() {
             </div>
           )}
 
-          <div className="grid gap-4 sm:grid-cols-3">
+          {/* 2x2 Mobile KPI Grid / 4-col Desktop */}
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
             <Card>
-              <CardHeader className="pb-2">
+              <CardHeader className="pb-1.5">
                 <CardTitle className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                   <Calendar className="h-3.5 w-3.5" /> Attendance
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-2">
-                <p className="font-mono text-2xl font-bold text-foreground tabular-nums">
+                <p className="font-mono text-xl sm:text-2xl font-bold text-foreground tabular-nums">
                   {attendanceRate}%
                 </p>
                 <Progress value={attendanceRate} className="h-1.5" />
@@ -468,34 +750,53 @@ export default function StudentClassPage() {
             </Card>
 
             <Card>
-              <CardHeader className="pb-2">
+              <CardHeader className="pb-1.5">
                 <CardTitle className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                   <Heart className="h-3.5 w-3.5" /> Behaviour
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="font-mono text-2xl font-bold text-foreground tabular-nums">
-                  {behaviourPoints} <span className="text-sm font-normal text-muted-foreground">/ {BASE_BEHAVIOUR_POINTS}</span>
+                <p className="font-mono text-xl sm:text-2xl font-bold text-foreground tabular-nums">
+                  {behaviourPoints}{" "}
+                  <span className="text-xs sm:text-sm font-normal text-muted-foreground">
+                    / {BASE_BEHAVIOUR_POINTS}
+                  </span>
                 </p>
               </CardContent>
             </Card>
 
             <Card>
-              <CardHeader className="pb-2">
+              <CardHeader className="pb-1.5">
                 <CardTitle className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                  <ClipboardList className="h-3.5 w-3.5" /> Tasks Graded
+                  <ClipboardList className="h-3.5 w-3.5" /> Tasks
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="font-mono text-2xl font-bold text-foreground tabular-nums">
-                  {gradedCount} <span className="text-sm font-normal text-muted-foreground">/ {totalTasksCount}</span>
+                <p className="font-mono text-xl sm:text-2xl font-bold text-foreground tabular-nums">
+                  {gradedCount}{" "}
+                  <span className="text-xs sm:text-sm font-normal text-muted-foreground">
+                    / {totalTasksCount}
+                  </span>
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-1.5">
+                <CardTitle className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Avg Grade
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="font-mono text-xl sm:text-2xl font-bold text-foreground tabular-nums">
+                  {avgGradePct !== null ? `${avgGradePct}%` : "—"}
                 </p>
               </CardContent>
             </Card>
           </div>
 
           {lowAttendanceSubjects.length > 0 && (
-            <div className="flex items-start gap-3 rounded-2xl border border-destructive/50 bg-destructive/10 p-4 text-sm">
+            <div className="flex items-start gap-3 rounded-2xl border border-destructive/50 bg-destructive/10 p-3.5 sm:p-4 text-sm">
               <AlertTriangle className="h-5 w-5 text-destructive shrink-0 mt-0.5" />
               <div className="space-y-0.5">
                 <p className="font-semibold text-destructive">
@@ -510,266 +811,49 @@ export default function StudentClassPage() {
             </div>
           )}
 
-          {subjectStats.length > 0 && (
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="flex items-center justify-between text-base">
-                  <span className="flex items-center gap-2">
-                    <Calendar className="h-4 w-4 text-primary" />
-                    Subject-wise Attendance
-                  </span>
-                  <span className="text-xs font-normal text-muted-foreground">
-                    Min {ATTENDANCE_WARNING_THRESHOLD}% required
-                  </span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {subjectStats.map((sub) => (
-                  <div key={sub.subjectName} className="space-y-1.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="font-semibold text-foreground">{sub.subjectName}</span>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-muted-foreground tabular-nums">
-                          {sub.present}/{sub.total} ({sub.rate}%)
-                        </span>
-                        {sub.belowThreshold && (
-                          <Badge variant="destructive" className="text-[10px]">
-                            Attend {sub.classesNeeded} more
-                          </Badge>
-                        )}
-                      </div>
-                    </div>
-                    <Progress value={sub.rate} className="h-1.5" />
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          )}
-
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="flex items-center justify-between text-base">
-                <span className="flex items-center gap-2">
-                  <QrCode className="h-4 w-4 text-primary" />
-                  Attendance History
-                </span>
-                <span className="text-xs font-normal text-muted-foreground">
-                  {mergedHistory.length} record{mergedHistory.length === 1 ? "" : "s"}
-                </span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {mergedHistory.length === 0 ? (
-                <div className="py-10 text-center space-y-2">
-                  <p className="text-sm font-medium text-foreground">No attendance records yet</p>
-                  <p className="text-xs text-muted-foreground">
-                    Click &ldquo;Mark Attendance (Scan QR)&rdquo; above when your teacher displays the lecture QR code.
-                  </p>
-                </div>
-              ) : (
-                <div className="divide-y divide-border/60">
-                  {mergedHistory.map((rec) => {
-                    const formattedDate = new Date(`${rec.date}T00:00:00`).toLocaleDateString(undefined, {
-                      weekday: "short",
-                      month: "short",
-                      day: "numeric",
-                      year: "numeric",
-                    });
-                    const scannedTime = rec.scannedAt
-                      ? new Date(rec.scannedAt).toLocaleTimeString(undefined, {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })
-                      : null;
-                    return (
-                      <div
-                        key={rec.id}
-                        className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between py-3.5 text-sm"
-                      >
-                        <div className="space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-semibold text-foreground">
-                              Lecture {String(rec.lectureNumber).padStart(2, "0")}
-                            </span>
-                            {rec.subjectName && (
-                              <Badge variant="secondary" className="text-[11px] font-medium">
-                                {rec.subjectName}
-                              </Badge>
-                            )}
-                          </div>
-                          <p className="text-xs text-muted-foreground">
-                            {formattedDate}
-                            {rec.lectureTime ? ` · ${rec.lectureTime}` : ""}
-                            {scannedTime ? ` · Marked at ${scannedTime}` : ""}
-                          </p>
-                        </div>
-                        <Badge
-                          variant={rec.status === "present" ? "default" : "secondary"}
-                          className="gap-1 capitalize self-start sm:self-center"
-                        >
-                          {rec.status === "present" && <CheckCircle2 className="h-3 w-3" />}
-                          {rec.status}
-                        </Badge>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="flex items-center justify-between text-base">
-                <span className="flex items-center gap-2">
-                  <ClipboardList className="h-4 w-4 text-primary" />
-                  Tasks &amp; Marks
-                </span>
-                <span className="text-xs font-normal text-muted-foreground">
-                  {gradedCount} / {totalTasksCount} graded
-                </span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {taskItems.length === 0 ? (
-                <p className="py-6 text-center text-xs text-muted-foreground">
-                  No tasks assigned in this class yet.
-                </p>
-              ) : (
-                <div className="divide-y divide-border/60">
-                  {taskItems.map(({ task, grade }) => {
-                    const typeLabel =
-                      task.customTypeLabel ||
-                      task.type.replace("_", " ").replace(/\b\w/g, (c) => c.toUpperCase());
-                    const pct =
-                      grade && task.maxScore > 0
-                        ? Math.round((grade.score / task.maxScore) * 100)
-                        : null;
-                    return (
-                      <button
-                        key={task.id}
-                        type="button"
-                        onClick={() => setSelectedTaskItem({ task, grade })}
-                        className="w-full text-left flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between py-3.5 px-2 -mx-2 rounded-xl hover:bg-muted/50 transition-colors"
-                      >
-                        <div className="space-y-1 min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-semibold text-sm text-foreground truncate">
-                              {task.title}
-                            </span>
-                            <Badge variant="secondary" className="text-[11px]">
-                              {typeLabel}
-                            </Badge>
-                          </div>
-                          <p className="text-xs text-muted-foreground">
-                            {task.dueDate
-                              ? `Due ${new Date(task.dueDate).toLocaleDateString()}`
-                              : "No due date"}
-                            {" · "}Max {task.maxScore} marks
-                          </p>
-                        </div>
-                        <div className="shrink-0">
-                          {grade ? (
-                            <Badge className="font-mono tabular-nums">
-                              {grade.score} / {task.maxScore} ({pct}%)
-                            </Badge>
-                          ) : (
-                            <Badge variant="outline" className="text-muted-foreground">
-                              Not Graded
-                            </Badge>
-                          )}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {showBehaviourHistory && (
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="flex items-center justify-between text-base">
-                  <span className="flex items-center gap-2">
-                    <Heart className="h-4 w-4 text-primary" />
-                    Behaviour History Log
-                  </span>
-                  <span className="text-xs font-normal text-muted-foreground">
-                    {behaviourLog.length} entr{behaviourLog.length === 1 ? "y" : "ies"}
-                  </span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {behaviourLog.length === 0 ? (
-                  <p className="py-6 text-center text-xs text-muted-foreground">
-                    No behaviour entries recorded yet.
-                  </p>
-                ) : (
-                  <div className="divide-y divide-border/60">
-                    {behaviourLog.map((item) => (
-                      <div key={item.id} className="flex items-start justify-between gap-3 py-3 text-sm">
-                        <div className="space-y-0.5 min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-semibold capitalize text-foreground">{item.label}</span>
-                            {item.subjectName && (
-                              <Badge variant="secondary" className="text-[11px]">
-                                {item.subjectName}
-                              </Badge>
-                            )}
-                          </div>
-                          <p className="text-xs text-muted-foreground">
-                            Lecture {String(item.lectureNumber).padStart(2, "0")} · {item.date}
-                          </p>
-                          {item.note && (
-                            <p className="text-xs text-foreground/80 pt-0.5">{item.note}</p>
-                          )}
-                        </div>
-                        <Badge
-                          variant={item.delta < 0 ? "destructive" : item.delta > 0 ? "default" : "secondary"}
-                          className="font-mono shrink-0"
-                        >
-                          {item.delta > 0 ? `+${item.delta}` : item.delta} pts
-                        </Badge>
-                      </div>
-                    ))}
-                  </div>
+          {/* Mobile Segmented Tabs */}
+          <div className="md:hidden">
+            <Tabs defaultValue="tasks" className="w-full space-y-3">
+              <TabsList
+                className="grid w-full h-auto p-1 rounded-xl bg-muted/80"
+                style={{ gridTemplateColumns: `repeat(${showBehaviourHistory ? 3 : 2}, minmax(0, 1fr))` }}
+              >
+                <TabsTrigger value="tasks" className="rounded-lg text-xs">
+                  Tasks
+                </TabsTrigger>
+                <TabsTrigger value="attendance" className="rounded-lg text-xs">
+                  Attendance
+                </TabsTrigger>
+                {showBehaviourHistory && (
+                  <TabsTrigger value="behaviour" className="rounded-lg text-xs">
+                    Behaviour
+                  </TabsTrigger>
                 )}
-              </CardContent>
-            </Card>
-          )}
+              </TabsList>
+              <TabsContent value="tasks" className="mt-0 space-y-4">
+                {tasksListCard}
+                {noticesCard}
+              </TabsContent>
+              <TabsContent value="attendance" className="mt-0 space-y-4">
+                {subjectStatsCard}
+                {attendanceHistoryCard}
+              </TabsContent>
+              {showBehaviourHistory && (
+                <TabsContent value="behaviour" className="mt-0">
+                  {behaviourHistoryCard}
+                </TabsContent>
+              )}
+            </Tabs>
+          </div>
 
-          {classNotifs.length > 0 && (
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <Bell className="h-4 w-4 text-primary" />
-                  Tasks &amp; Teacher Notices
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="divide-y divide-border/60">
-                {classNotifs.map((n) => (
-                  <div key={n.id} className="flex items-start gap-3 py-3 text-sm">
-                    {n.kind === "blacklist" ? (
-                      <Ban className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
-                    ) : n.kind === "warning" ? (
-                      <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
-                    ) : (
-                      <ClipboardList className="h-4 w-4 text-primary shrink-0 mt-0.5" />
-                    )}
-                    <div className="space-y-0.5 min-w-0">
-                      <p className="font-semibold text-foreground">{n.title}</p>
-                      <p className="text-xs text-muted-foreground">{n.message}</p>
-                      <p className="text-[11px] text-muted-foreground/80">
-                        {n.dueDate ? `Due ${n.dueDate} · ` : ""}
-                        {new Date(n.createdAt).toLocaleString()}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          )}
+          {/* Desktop Stacked Layout */}
+          <div className="hidden md:block space-y-6">
+            {subjectStatsCard}
+            {attendanceHistoryCard}
+            {tasksListCard}
+            {behaviourHistoryCard}
+            {noticesCard}
+          </div>
         </div>
 
         <EditorialGuidePanel
@@ -786,12 +870,12 @@ export default function StudentClassPage() {
         />
       </div>
 
-      <Dialog open={!!selectedTaskItem} onOpenChange={(open) => !open && setSelectedTaskItem(null)}>
-        <DialogContent className="sm:max-w-md">
+      <ResponsiveDialog open={!!selectedTaskItem} onOpenChange={(open) => !open && setSelectedTaskItem(null)}>
+        <ResponsiveDialogContent className="sm:max-w-md">
           {selectedTaskItem && (
             <>
-              <DialogHeader>
-                <DialogTitle className="flex flex-wrap items-center gap-2 pr-6">
+              <ResponsiveDialogHeader>
+                <ResponsiveDialogTitle className="flex flex-wrap items-center gap-2 pr-6">
                   <span>{selectedTaskItem.task.title}</span>
                   <Badge variant="secondary" className="text-xs">
                     {selectedTaskItem.task.customTypeLabel ||
@@ -799,14 +883,14 @@ export default function StudentClassPage() {
                         .replace("_", " ")
                         .replace(/\b\w/g, (c) => c.toUpperCase())}
                   </Badge>
-                </DialogTitle>
-                <DialogDescription className="text-xs">
+                </ResponsiveDialogTitle>
+                <ResponsiveDialogDescription className="text-xs">
                   {selectedTaskItem.task.dueDate
                     ? `Due ${new Date(selectedTaskItem.task.dueDate).toLocaleDateString()}`
                     : "No due date"}
                   {" · "}Max Score: {selectedTaskItem.task.maxScore}
-                </DialogDescription>
-              </DialogHeader>
+                </ResponsiveDialogDescription>
+              </ResponsiveDialogHeader>
 
               <div className="space-y-4">
                 <div className="rounded-xl border border-border p-3.5 space-y-2">
@@ -862,8 +946,8 @@ export default function StudentClassPage() {
               </div>
             </>
           )}
-        </DialogContent>
-      </Dialog>
+        </ResponsiveDialogContent>
+      </ResponsiveDialog>
 
       <QrScannerDialog
         open={scannerOpen}

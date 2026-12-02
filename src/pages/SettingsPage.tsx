@@ -1,12 +1,13 @@
 import { useState, useEffect } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Scale, Database, Settings as SettingsIcon, Moon, Sun, Bell } from "lucide-react";
+import { Scale, Database, Settings as SettingsIcon, Moon, Sun, Bell, Layers, CheckCircle2, Clock, Minus, Plus } from "lucide-react";
 import { BackupRestore } from "@/components/classes/BackupRestore";
 import { CustomGradingScales } from "@/components/classes/CustomGradingScales";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
-import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { ListRow } from "@/components/ui/list-row";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
 import {
@@ -92,17 +93,33 @@ export default function SettingsPage() {
     </div>
 
     <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-      <ScrollArea className="w-full border-b border-border">
+      {/* Mobile Segmented Sub-tabs / Desktop Horizontal Strip */}
+      <TabsList className="grid grid-cols-3 w-full h-auto p-1 rounded-xl bg-muted/80 md:hidden">
+        <TabsTrigger value="general" className="gap-1.5 rounded-lg text-xs">
+          <SettingsIcon className="h-3.5 w-3.5" />
+          <span>General</span>
+        </TabsTrigger>
+        <TabsTrigger value="scales" className="gap-1.5 rounded-lg text-xs">
+          <Scale className="h-3.5 w-3.5" />
+          <span>Scales</span>
+        </TabsTrigger>
+        <TabsTrigger value="backup" className="gap-1.5 rounded-lg text-xs">
+          <Database className="h-3.5 w-3.5" />
+          <span>Data</span>
+        </TabsTrigger>
+      </TabsList>
+
+      <ScrollArea className="hidden md:block w-full border-b border-border">
         <TabsList className="flex w-max gap-1 bg-transparent p-0 pb-2.5 h-auto">
-          <TabsTrigger value="general" className="gap-1.5 rounded-xl px-3 py-1.5 text-xs sm:text-sm text-muted-foreground hover:text-foreground data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:font-semibold">
+          <TabsTrigger value="general" className="gap-1.5 rounded-xl px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:font-semibold">
             <SettingsIcon className="h-3.5 w-3.5" />
             <span>General</span>
           </TabsTrigger>
-          <TabsTrigger value="scales" className="gap-1.5 rounded-xl px-3 py-1.5 text-xs sm:text-sm text-muted-foreground hover:text-foreground data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:font-semibold">
+          <TabsTrigger value="scales" className="gap-1.5 rounded-xl px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:font-semibold">
             <Scale className="h-3.5 w-3.5" />
             <span>Grading Scales</span>
           </TabsTrigger>
-          <TabsTrigger value="backup" className="gap-1.5 rounded-xl px-3 py-1.5 text-xs sm:text-sm text-muted-foreground hover:text-foreground data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:font-semibold">
+          <TabsTrigger value="backup" className="gap-1.5 rounded-xl px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:font-semibold">
             <Database className="h-3.5 w-3.5" />
             <span>Data Management</span>
           </TabsTrigger>
@@ -110,58 +127,93 @@ export default function SettingsPage() {
         <ScrollBar orientation="horizontal" />
       </ScrollArea>
 
-      <TabsContent value="general" className="mt-6">
-        <div className="grid gap-6 md:grid-cols-2">
+      <TabsContent value="general" className="mt-4 sm:mt-6">
+        <div className="grid gap-4 sm:gap-6 md:grid-cols-2">
           <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                {darkMode ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
-                Appearance
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
+                {darkMode ? <Moon className="h-5 w-5 text-primary" /> : <Sun className="h-5 w-5 text-primary" />}
+                Appearance &amp; Attendance
               </CardTitle>
-              <CardDescription>Customize how the app looks</CardDescription>
+              <CardDescription>Customize display and attendance rules</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <Label htmlFor="dark-mode" className="text-sm font-medium">Dark Mode</Label>
-                  <p className="text-xs text-muted-foreground">Switch between light and dark themes</p>
+            <CardContent className="space-y-1 pt-1">
+              <ListRow
+                leading={darkMode ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+                title="Dark Mode"
+                description="Switch between light and dark themes"
+                onClick={() => handleDarkModeToggle(!darkMode)}
+                divider
+                trailing={
+                  <div onClick={(e) => e.stopPropagation()}>
+                    <Switch id="dark-mode" checked={darkMode} onCheckedChange={handleDarkModeToggle} />
+                  </div>
+                }
+              />
+              <ListRow
+                leading={<Layers className="h-4 w-4" />}
+                title="Compact View"
+                description="Reduce spacing for denser layouts"
+                onClick={() => handleCompactToggle(!compactView)}
+                divider
+                trailing={
+                  <div onClick={(e) => e.stopPropagation()}>
+                    <Switch id="compact" checked={compactView} onCheckedChange={handleCompactToggle} />
+                  </div>
+                }
+              />
+              <ListRow
+                leading={<CheckCircle2 className="h-4 w-4" />}
+                title="Count Excused as Present"
+                description={`Applied globally (${excusedAsPresent ? "Excused = Present" : "Excused = Absent"})`}
+                onClick={() => {
+                  const next = !excusedAsPresent;
+                  setExcusedAsPresentState(next);
+                  setExcusedAsPresent(next);
+                  toast.success(next ? "Excused now counts as Present across all classes" : "Excused now counts as Absent across all classes");
+                }}
+                divider
+                trailing={
+                  <div onClick={(e) => e.stopPropagation()}>
+                    <Switch
+                      id="excused-as-present"
+                      checked={excusedAsPresent}
+                      onCheckedChange={(checked) => {
+                        setExcusedAsPresentState(checked);
+                        setExcusedAsPresent(checked);
+                        toast.success(checked ? "Excused now counts as Present across all classes" : "Excused now counts as Absent across all classes");
+                      }}
+                    />
+                  </div>
+                }
+              />
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between py-2.5 px-1">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted/60 text-foreground/80">
+                    <Clock className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-foreground">Late Attendance Threshold (%)</p>
+                    <p className="text-xs text-muted-foreground leading-relaxed">
+                      Mark Late (-1 behaviour pt) after {lateThresholdPercent}% of lecture time.
+                    </p>
+                  </div>
                 </div>
-                <Switch id="dark-mode" checked={darkMode} onCheckedChange={handleDarkModeToggle} />
-              </div>
-              <div className="flex items-center justify-between">
-                <div>
-                  <Label htmlFor="compact" className="text-sm font-medium">Compact View</Label>
-                  <p className="text-xs text-muted-foreground">Reduce spacing for more content</p>
-                </div>
-                <Switch id="compact" checked={compactView} onCheckedChange={handleCompactToggle} />
-              </div>
-              <div className="flex items-center justify-between pt-2 border-t border-border/60">
-                <div>
-                  <Label htmlFor="excused-as-present" className="text-sm font-medium">Count Excused as Present</Label>
-                  <p className="text-xs text-muted-foreground">
-                    Applied across all classes ({excusedAsPresent ? "Excused = Present" : "Excused = Absent"})
-                  </p>
-                </div>
-                <Switch
-                  id="excused-as-present"
-                  checked={excusedAsPresent}
-                  onCheckedChange={(checked) => {
-                    setExcusedAsPresentState(checked);
-                    setExcusedAsPresent(checked);
-                    toast.success(checked ? "Excused now counts as Present across all classes" : "Excused now counts as Absent across all classes");
-                  }}
-                />
-              </div>
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between pt-2 border-t border-border/60">
-                <div className="space-y-0.5">
-                  <Label htmlFor="late-threshold" className="text-sm font-medium">
-                    Late Attendance Threshold (%)
-                  </Label>
-                  <p className="text-xs text-muted-foreground">
-                    Mark QR attendance as Late (-1 behaviour pt, still Present) after {lateThresholdPercent}% of lecture time has elapsed.
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="h-10 w-10 md:h-9 md:w-9"
+                    onClick={() => {
+                      const val = Math.max(0, lateThresholdPercent - 5);
+                      setLateThresholdState(val);
+                      setLateThresholdPercent(val);
+                    }}
+                    aria-label="Decrease threshold"
+                  >
+                    <Minus className="h-3.5 w-3.5" />
+                  </Button>
                   <Input
                     id="late-threshold"
                     type="number"
@@ -174,43 +226,71 @@ export default function SettingsPage() {
                       setLateThresholdState(val);
                       setLateThresholdPercent(val);
                     }}
-                    className="w-20 font-mono text-right"
+                    className="w-16 h-10 md:h-9 font-mono text-center px-1"
                   />
-                  <span className="text-xs font-medium text-muted-foreground">%</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="h-10 w-10 md:h-9 md:w-9"
+                    onClick={() => {
+                      const val = Math.min(100, lateThresholdPercent + 5);
+                      setLateThresholdState(val);
+                      setLateThresholdPercent(val);
+                    }}
+                    aria-label="Increase threshold"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </Button>
                 </div>
               </div>
             </CardContent>
           </Card>
+
           <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Bell className="h-5 w-5" />
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
+                <Bell className="h-5 w-5 text-primary" />
                 Reminder Preferences
               </CardTitle>
               <CardDescription>Choose which reminders to show</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <Label htmlFor="assignment-reminder" className="text-sm font-medium">Assignment Reminders</Label>
-                  <p className="text-xs text-muted-foreground">Get notified about upcoming assignments</p>
-                </div>
-                <Switch id="assignment-reminder" checked={assignmentReminders} onCheckedChange={setAssignmentReminders} />
-              </div>
-              <div className="flex items-center justify-between">
-                <div>
-                  <Label htmlFor="quiz-reminder" className="text-sm font-medium">Quiz Reminders</Label>
-                  <p className="text-xs text-muted-foreground">Get notified about upcoming quizzes</p>
-                </div>
-                <Switch id="quiz-reminder" checked={quizReminders} onCheckedChange={setQuizReminders} />
-              </div>
-              <div className="flex items-center justify-between">
-                <div>
-                  <Label htmlFor="presentation-reminder" className="text-sm font-medium">Presentation Reminders</Label>
-                  <p className="text-xs text-muted-foreground">Get notified about upcoming presentations</p>
-                </div>
-                <Switch id="presentation-reminder" checked={presentationReminders} onCheckedChange={setPresentationReminders} />
-              </div>
+            <CardContent className="space-y-1 pt-1">
+              <ListRow
+                leading={<Bell className="h-4 w-4" />}
+                title="Assignment Reminders"
+                description="Get notified about upcoming assignments"
+                onClick={() => setAssignmentReminders(!assignmentReminders)}
+                divider
+                trailing={
+                  <div onClick={(e) => e.stopPropagation()}>
+                    <Switch id="assignment-reminder" checked={assignmentReminders} onCheckedChange={setAssignmentReminders} />
+                  </div>
+                }
+              />
+              <ListRow
+                leading={<Bell className="h-4 w-4" />}
+                title="Quiz Reminders"
+                description="Get notified about upcoming quizzes"
+                onClick={() => setQuizReminders(!quizReminders)}
+                divider
+                trailing={
+                  <div onClick={(e) => e.stopPropagation()}>
+                    <Switch id="quiz-reminder" checked={quizReminders} onCheckedChange={setQuizReminders} />
+                  </div>
+                }
+              />
+              <ListRow
+                leading={<Bell className="h-4 w-4" />}
+                title="Presentation Reminders"
+                description="Get notified about upcoming presentations"
+                onClick={() => setPresentationReminders(!presentationReminders)}
+                trailing={
+                  <div onClick={(e) => e.stopPropagation()}>
+                    <Switch id="presentation-reminder" checked={presentationReminders} onCheckedChange={setPresentationReminders} />
+                  </div>
+                }
+              />
             </CardContent>
           </Card>
         </div>

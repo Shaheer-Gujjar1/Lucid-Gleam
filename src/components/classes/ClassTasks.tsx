@@ -416,7 +416,7 @@ export function ClassTasks({ classId, onDataChange }: ClassTasksProps) {
                         {fileCounts[task.id]} files
                       </div>
                     )}
-                    <div className="flex gap-2 opacity-0 transition-opacity group-hover:opacity-100 ml-auto" onClick={(e) => e.stopPropagation()}>
+                    <div className="flex gap-2 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100 ml-auto" onClick={(e) => e.stopPropagation()}>
                       <Button variant="outline" size="sm" onClick={() => setSelectedTask(task)}><Eye className="h-4 w-4" /></Button>
                       <Button variant="outline" size="sm" onClick={() => handleEdit(task)}><Pencil className="h-4 w-4" /></Button>
                       <Button variant="destructive" size="sm" onClick={() => setDeleteId(task.id)}><Trash2 className="h-4 w-4" /></Button>

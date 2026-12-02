@@ -334,11 +334,22 @@ export default function FilesPage() {
           className="hidden"
           id="file-upload"
         />
-        <Button onClick={() => fileInputRef.current?.click()} className="gap-2">
+        <Button onClick={() => fileInputRef.current?.click()} className="hidden md:inline-flex gap-2">
           <Upload className="h-4 w-4" />
           Upload File
         </Button>
       </div>
+
+      <Button
+        type="button"
+        variant="glow"
+        onClick={() => fileInputRef.current?.click()}
+        className="md:hidden fixed right-4 bottom-20 z-30 h-14 rounded-2xl px-4 gap-2 shadow-xl"
+        aria-label="Upload File"
+      >
+        <Upload className="h-5 w-5" />
+        <span>Upload</span>
+      </Button>
 
       {/* Filters */}
       <Card className="border border-border/30 bg-card/60 backdrop-blur-xl shadow-lg shadow-primary/5">
@@ -452,7 +463,7 @@ export default function FilesPage() {
                       )}
                     </div>
                   </div>
-                  <div className="mt-3 flex justify-end gap-2 opacity-0 transition-opacity group-hover:opacity-100">
+                  <div className="mt-3 flex justify-end gap-2 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100">
                     <Button
                       variant="outline"
                       size="sm"

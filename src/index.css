@@ -200,9 +200,25 @@ All colors MUST be HSL.
     @apply border-border;
   }
 
+  html,
+  body {
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+  }
+
   body {
     @apply bg-background text-foreground antialiased;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  button,
+  a,
+  [role="button"],
+  [role="tab"],
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
   }
 }
 
@@ -294,370 +310,6 @@ All colors MUST be HSL.
 
   .btn-glow:hover::before {
     @apply opacity-100;
-  }
-}
-
-/* ========================================
-   GLOBAL MOBILE RESPONSIVE STYLES
-   These apply to all mobile devices
-   ======================================== */
-
-/* Mobile base adjustments */
-@media (max-width: 639px) {
-
-  /* Layout padding */
-  .min-h-screen.flex.w-full.p-4 {
-    padding: 0.5rem;
-  }
-
-  .flex-1.flex.flex-col.min-w-0.ml-4 {
-    margin-left: 0.5rem;
-  }
-
-  /* Header adjustments */
-  header .flex.h-16 {
-    height: 3.5rem;
-  }
-
-  header .px-6 {
-    padding-left: 0.75rem;
-    padding-right: 0.75rem;
-  }
-
-  header .gap-4 {
-    gap: 0.5rem;
-  }
-
-  header .h-10.w-10 {
-    height: 2.25rem;
-    width: 2.25rem;
-  }
-
-  header .h-5.w-5 {
-    height: 1.125rem;
-    width: 1.125rem;
-  }
-
-  header .text-xl {
-    font-size: 1rem;
-    line-height: 1.5rem;
-  }
-
-  /* Hide search bar on mobile */
-  header .max-w-md {
-    display: none;
-  }
-
-  /* Main content area */
-  main.flex-1.p-6 {
-    padding: 1rem;
-    padding-bottom: 5rem;
-  }
-
-  main.rounded-2xl {
-    border-radius: 0.75rem;
-  }
-
-  /* Typography scaling */
-  .text-3xl {
-    font-size: 1.5rem;
-    line-height: 2rem;
-  }
-
-  .text-2xl {
-    font-size: 1.25rem;
-    line-height: 1.75rem;
-  }
-
-  .text-xl {
-    font-size: 1.125rem;
-    line-height: 1.5rem;
-  }
-
-  /* Spacing reductions */
-  .space-y-6> :not([hidden])~ :not([hidden]) {
-    --tw-space-y-reverse: 0;
-    margin-top: calc(1rem * calc(1 - var(--tw-space-y-reverse)));
-    margin-bottom: calc(1rem * var(--tw-space-y-reverse));
-  }
-
-  .gap-6 {
-    gap: 1rem;
-  }
-
-  .gap-4 {
-    gap: 0.75rem;
-  }
-
-  .p-6 {
-    padding: 1rem;
-  }
-
-  .px-6 {
-    padding-left: 1rem;
-    padding-right: 1rem;
-  }
-
-  .mb-6 {
-    margin-bottom: 1rem;
-  }
-
-  .mt-6 {
-    margin-top: 1rem;
-  }
-
-  /* Button sizing - proper touch targets */
-  button {
-    font-size: 0.875rem;
-    line-height: 1.25rem;
-    min-height: 2.5rem;
-    min-width: 2.5rem;
-  }
-
-  button.h-10,
-  button.h-9 {
-    height: 2.5rem;
-    padding-left: 1rem;
-    padding-right: 1rem;
-  }
-
-  button[class*="size-icon"],
-  button.h-10.w-10 {
-    height: 2.5rem;
-    width: 2.5rem;
-    min-width: 2.5rem;
-    padding: 0;
-  }
-
-  /* Small buttons on mobile */
-  button.h-8,
-  button.h-9.rounded-lg {
-    height: 2.25rem;
-    padding-left: 0.75rem;
-    padding-right: 0.75rem;
-  }
-
-  /* Grid layouts - stack on mobile */
-  .grid.grid-cols-2:not(.grid-cols-1),
-  .grid.sm\\:grid-cols-2 {
-    grid-template-columns: repeat(1, minmax(0, 1fr));
-  }
-
-  .grid.grid-cols-3,
-  .grid.lg\\:grid-cols-3 {
-    grid-template-columns: repeat(1, minmax(0, 1fr));
-  }
-
-  .grid.grid-cols-4 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  /* Flex wrap for headers and toolbars */
-  .flex.items-center.justify-between {
-    flex-wrap: wrap;
-    gap: 0.75rem;
-  }
-
-  .flex.items-center.gap-4 {
-    gap: 0.5rem;
-    flex-wrap: wrap;
-  }
-
-  .flex.items-center.gap-2 {
-    flex-wrap: wrap;
-  }
-
-  /* Page header layout - stack on mobile */
-  .flex.flex-col.gap-4.sm\\:flex-row {
-    flex-direction: column;
-    align-items: stretch !important;
-  }
-
-  .flex.flex-col.gap-4.sm\\:flex-row>button,
-  .flex.flex-col.gap-4.sm\\:flex-row>div>button {
-    width: 100%;
-    justify-content: center;
-  }
-
-  /* Table adjustments */
-  table th,
-  table td {
-    padding: 0.5rem 0.375rem;
-    font-size: 0.75rem;
-    line-height: 1rem;
-  }
-
-  /* Make tables horizontally scrollable */
-  .overflow-x-auto {
-    -webkit-overflow-scrolling: touch;
-  }
-
-  /* Tab adjustments */
-  [role="tablist"] {
-    flex-wrap: wrap;
-    gap: 0.25rem;
-  }
-
-  [role="tab"] {
-    font-size: 0.8125rem;
-    line-height: 1.25rem;
-    padding: 0.5rem 0.75rem;
-  }
-
-  /* Input fields */
-  input:not([type="checkbox"]):not([type="radio"]),
-  select {
-    font-size: 16px;
-    /* Prevents zoom on iOS */
-    height: 2.75rem;
-  }
-
-  textarea {
-    font-size: 16px;
-  }
-
-  /* Card adjustments */
-  .rounded-2xl {
-    border-radius: 0.75rem;
-  }
-
-  .rounded-xl {
-    border-radius: 0.5rem;
-  }
-
-  /* Card hover actions always visible on mobile (touch devices) */
-  .group .opacity-0.group-hover\\:opacity-100,
-  .group .opacity-0.transition-opacity.group-hover\\:opacity-100 {
-    opacity: 1;
-  }
-
-  /* Card content padding */
-  [class*="CardContent"].p-6 {
-    padding: 1rem;
-  }
-
-  /* Card icon sizes */
-  .h-12.w-12 {
-    height: 2.5rem;
-    width: 2.5rem;
-  }
-
-  .h-12.w-12 .h-6.w-6 {
-    height: 1.25rem;
-    width: 1.25rem;
-  }
-
-  /* Footer */
-  footer {
-    padding: 0.75rem;
-    font-size: 0.75rem;
-    border-radius: 0.75rem;
-  }
-
-  footer .flex {
-    flex-direction: column;
-    gap: 0.25rem;
-    text-align: center;
-  }
-
-  footer .mx-2 {
-    display: none;
-  }
-
-  /* Text wrapping */
-  h1,
-  h2,
-  h3,
-  h4,
-  h5,
-  h6 {
-    word-break: break-word;
-    overflow-wrap: break-word;
-  }
-
-  /* Badge adjustments */
-  .inline-flex.items-center.rounded-full {
-    font-size: 0.6875rem;
-    padding: 0.125rem 0.5rem;
-  }
-
-  /* Dialog footer buttons - stack on very small */
-  .flex.justify-end.gap-2 {
-    flex-wrap: wrap;
-  }
-
-  /* Alert dialog buttons */
-  [role="alertdialog"] button {
-    flex: 1;
-    min-width: 5rem;
-  }
-
-  /* Form labels */
-  label {
-    font-size: 0.875rem;
-  }
-
-  /* Popover content */
-  [data-radix-popper-content-wrapper] {
-    max-width: calc(100vw - 1rem) !important;
-  }
-
-  /* Notification popover */
-  .w-80 {
-    width: calc(100vw - 2rem);
-    max-width: 20rem;
-  }
-}
-
-/* Extra small screens (< 480px) */
-@media (max-width: 479px) {
-  .min-h-screen.flex.w-full.p-4 {
-    padding: 0.25rem;
-  }
-
-  .flex-1.flex.flex-col.min-w-0.ml-4 {
-    margin-left: 0.25rem;
-  }
-
-  header .flex.h-16 {
-    height: 3rem;
-  }
-
-  main.flex-1.p-6 {
-    padding: 0.5rem;
-    padding-bottom: 4rem;
-  }
-
-  .p-6 {
-    padding: 0.75rem;
-  }
-
-  .text-3xl {
-    font-size: 1.25rem;
-    line-height: 1.75rem;
-  }
-
-  .text-2xl {
-    font-size: 1.125rem;
-    line-height: 1.5rem;
-  }
-
-  .text-xl {
-    font-size: 1rem;
-    line-height: 1.5rem;
-  }
-
-  /* Stack all grids on very small screens */
-  .grid.grid-cols-2,
-  .grid.grid-cols-3,
-  .grid.grid-cols-4 {
-    grid-template-columns: repeat(1, minmax(0, 1fr));
-  }
-
-  table th,
-  table td {
-    padding: 0.375rem 0.25rem;
-    font-size: 0.625rem;
   }
 }
 
@@ -761,4 +413,33 @@ All colors MUST be HSL.
 /* Scrollable content areas */
 .overflow-auto {
   -webkit-overflow-scrolling: touch;
+}
+
+/* Mobile & Android PWA/WebView utilities */
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -4,12 +4,20 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+  ResponsiveDialog,
+  ResponsiveDialogContent,
+  ResponsiveDialogHeader,
+  ResponsiveDialogTitle,
+  ResponsiveDialogTrigger,
+} from "@/components/ui/responsive-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -20,7 +28,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Plus, Pencil, Trash2, Building2, Search, ArrowUpRight } from "lucide-react";
+import { Plus, Pencil, Trash2, Building2, Search, ArrowUpRight, MoreVertical } from "lucide-react";
 import { EditorialGuidePanel } from "@/components/ui/EditorialGuidePanel";
 import { toast } from "sonner";
 import {
@@ -124,25 +132,32 @@ export function InstituteList({ onSelectInstitute }: InstituteListProps) {
 
   if (loading) {
     return (
-      <div className="flex h-full items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+      <div className="space-y-6">
+        <div className="space-y-2">
+          <Skeleton className="h-3 w-32" />
+          <Skeleton className="h-8 w-44" />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Skeleton className="h-32 rounded-2xl" />
+          <Skeleton className="h-32 rounded-2xl" />
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="space-y-6 sm:space-y-8">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground mb-1.5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground mb-1">
             Your Organisation Space
           </p>
-          <h1 className="text-3xl sm:text-4xl font-extrabold text-foreground tracking-tight">Institutes</h1>
-          <p className="text-sm text-muted-foreground mt-1.5">
+          <h1 className="text-2xl sm:text-4xl font-extrabold text-foreground tracking-tight">Institutes</h1>
+          <p className="text-xs sm:text-sm text-muted-foreground mt-1">
             A clear home for every school and organisation you manage.
           </p>
         </div>
-        <Dialog
+        <ResponsiveDialog
           open={isDialogOpen}
           onOpenChange={(open) => {
             setIsDialogOpen(open);
@@ -152,19 +167,19 @@ export function InstituteList({ onSelectInstitute }: InstituteListProps) {
             }
           }}
         >
-          <DialogTrigger asChild>
-            <Button variant="glow" className="gap-2 px-5">
+          <ResponsiveDialogTrigger>
+            <Button variant="glow" className="hidden md:inline-flex gap-2 px-5">
               <Plus className="h-4 w-4" />
               <span>Add Institute</span>
               <ArrowUpRight className="h-3.5 w-3.5 opacity-80" />
             </Button>
-          </DialogTrigger>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle>
+          </ResponsiveDialogTrigger>
+          <ResponsiveDialogContent className="sm:max-w-md">
+            <ResponsiveDialogHeader>
+              <ResponsiveDialogTitle>
                 {editingInstitute ? "Edit Institute" : "Add New Institute"}
-              </DialogTitle>
-            </DialogHeader>
+              </ResponsiveDialogTitle>
+            </ResponsiveDialogHeader>
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="name">Name *</Label>
@@ -190,21 +205,22 @@ export function InstituteList({ onSelectInstitute }: InstituteListProps) {
                 />
               </div>
 
-              <div className="flex justify-end gap-2">
+              <div className="flex gap-2 justify-end pt-1">
                 <Button
                   type="button"
                   variant="outline"
+                  className="flex-1 sm:flex-initial"
                   onClick={() => setIsDialogOpen(false)}
                 >
                   Cancel
                 </Button>
-                <Button type="submit">
+                <Button type="submit" className="flex-1 sm:flex-initial">
                   {editingInstitute ? "Update" : "Add"} Institute
                 </Button>
               </div>
             </form>
-          </DialogContent>
-        </Dialog>
+          </ResponsiveDialogContent>
+        </ResponsiveDialog>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_320px] items-stretch">
@@ -222,41 +238,32 @@ export function InstituteList({ onSelectInstitute }: InstituteListProps) {
           )}
 
           {filteredInstitutes.length === 0 ? (
-            <Card className="flex-1 min-h-[400px] flex items-center justify-center relative overflow-hidden">
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                <div className="h-[220px] w-[220px] rounded-full border border-border/50" />
-                <div className="absolute h-[360px] w-[360px] rounded-full border border-border/35" />
-              </div>
-              <CardContent className="relative z-10 flex flex-col items-center justify-center py-14 px-6 text-center max-w-md">
-                <div className="h-14 w-14 rounded-2xl bg-sage-panel flex items-center justify-center mb-5">
-                  <Building2 className="h-6 w-6 text-foreground/80" />
-                </div>
-                <h3 className="text-xl font-bold text-foreground tracking-tight">
-                  {institutes.length === 0 ? "Your first institute starts here." : "No matching institutes"}
-                </h3>
-                <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
-                  {institutes.length === 0
-                    ? "You haven't added an institute yet. Create one to bring your schools and organisations into Mark Me."
-                    : "Try adjusting your search query."}
-                </p>
-                {institutes.length === 0 && (
-                  <div className="mt-7 flex items-center gap-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/80">
-                    <span className="h-px w-8 bg-border" />
-                    <span>One Workspace · Many Possibilities</span>
-                    <span className="h-px w-8 bg-border" />
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+            <EmptyState
+              icon={Building2}
+              title={institutes.length === 0 ? "Your first institute starts here." : "No matching institutes"}
+              description={
+                institutes.length === 0
+                  ? "Create an institute to bring your schools and organisations into Mark Me."
+                  : "Try adjusting your search query."
+              }
+              action={
+                institutes.length === 0 ? (
+                  <Button variant="glow" size="lg" className="w-full sm:w-auto gap-2" onClick={() => setIsDialogOpen(true)}>
+                    <Plus className="h-4 w-4" />
+                    <span>Add Institute</span>
+                  </Button>
+                ) : undefined
+              }
+            />
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-3.5 sm:gap-4 sm:grid-cols-2">
               {filteredInstitutes.map((institute) => (
                 <Card
                   key={institute.id}
-                  className="group cursor-pointer hover-lift flex flex-col justify-between"
+                  className="group cursor-pointer hover-lift active:scale-[0.99] transition-all flex flex-col justify-between"
                   onClick={() => onSelectInstitute(institute)}
                 >
-                  <CardContent className="p-5 flex flex-col h-full justify-between gap-4">
+                  <CardContent className="p-4 sm:p-5 flex flex-col h-full justify-between gap-3.5 sm:gap-4">
                     <div className="flex items-start gap-3.5">
                       <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sage-panel text-foreground">
                         <Building2 className="h-5 w-5" />
@@ -273,12 +280,32 @@ export function InstituteList({ onSelectInstitute }: InstituteListProps) {
                           <p className="text-xs text-muted-foreground/70 mt-0.5">No address added</p>
                         )}
                       </div>
+                      <div className="sm:hidden shrink-0" onClick={(e) => e.stopPropagation()}>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground" aria-label="Institute actions">
+                              <MoreVertical className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={(e) => handleEdit(e as unknown as React.MouseEvent, institute)}>
+                              <Pencil className="mr-2 h-4 w-4" /> Edit
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              className="text-destructive focus:text-destructive"
+                              onClick={() => setDeleteId(institute.id)}
+                            >
+                              <Trash2 className="mr-2 h-4 w-4" /> Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
                     </div>
                     <div className="flex items-center justify-between pt-3 border-t border-border/60">
                       <span className="text-xs font-semibold text-muted-foreground tabular-nums">
                         {classCounts[institute.id] || 0} {(classCounts[institute.id] || 0) === 1 ? "class" : "classes"}
                       </span>
-                      <div className="flex items-center gap-1 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                      <div className="hidden sm:flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                         <Button
                           variant="ghost"
                           size="icon"
@@ -318,6 +345,17 @@ export function InstituteList({ onSelectInstitute }: InstituteListProps) {
           footer="Mark Me · Teacher's Desk"
         />
       </div>
+
+      <Button
+        type="button"
+        variant="glow"
+        onClick={() => setIsDialogOpen(true)}
+        className="md:hidden fixed right-4 bottom-20 z-30 h-14 rounded-2xl px-4 gap-2 shadow-xl"
+        aria-label="New Institute"
+      >
+        <Plus className="h-5 w-5" />
+        <span>New Institute</span>
+      </Button>
 
       <AlertDialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>
         <AlertDialogContent>

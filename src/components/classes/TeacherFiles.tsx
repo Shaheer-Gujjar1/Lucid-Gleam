@@ -228,7 +228,7 @@ export function TeacherFiles({ classId }: TeacherFilesProps) {
                       )}
                     </div>
                   </div>
-                  <div className="mt-3 flex justify-end gap-2 opacity-0 transition-opacity group-hover:opacity-100">
+                  <div className="mt-3 flex justify-end gap-2 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100">
                     <Button
                       variant="outline"
                       size="sm"

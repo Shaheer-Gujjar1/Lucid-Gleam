@@ -6,7 +6,10 @@ import { Button } from "@/components/ui/button";
 import { EditorialGuidePanel } from "@/components/ui/EditorialGuidePanel";
 import { QrScannerDialog } from "@/components/QrScannerDialog";
 import { useAuth } from "@/contexts/AuthContext";
-import { getAllStudents, getAllClasses, Class } from "@/lib/db";
+import { getAllStudents, getAllClasses, getAllTasks, getAllGrades, getAttendanceByClass, Class } from "@/lib/db";
+import { getExcusedAsPresent } from "@/lib/marksBudget";
+import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/ui/empty-state";
 import { ArrowUpRight, Camera, QrCode, Clock, BookOpen } from "lucide-react";
 import { JoinRequest, subscribeToStudentJoinRequests } from "@/lib/qrEnrollment";
 import { isSapId } from "@/lib/studentUtils";
@@ -18,6 +21,9 @@ export default function StudentPortalPage() {
   const [enrolledClasses, setEnrolledClasses] = useState<Class[]>([]);
   const [myRequests, setMyRequests] = useState<JoinRequest[]>([]);
   const [syncedClassMeta, setSyncedClassMeta] = useState<SyncedClassMeta[]>([]);
+  const [classStatsMap, setClassStatsMap] = useState<
+    Record<string, { attendanceRate: number | null; pendingTasks: number }>
+  >({});
   const [loading, setLoading] = useState(true);
   const [scannerOpen, setScannerOpen] = useState(false);
 
@@ -30,9 +36,12 @@ export default function StudentPortalPage() {
     async function loadStudentData() {
       if (!profile) return;
       setLoading(true);
-      const [students, classes] = await Promise.all([
+      const [students, classes, tasks, grades, excusedAsPresent] = await Promise.all([
         getAllStudents(),
         getAllClasses(),
+        getAllTasks(),
+        getAllGrades(),
+        getExcusedAsPresent(),
       ]);
 
       const latestReqByClass = new Map<string, JoinRequest>();
@@ -81,6 +90,32 @@ export default function StudentPortalPage() {
         }
       }
 
+      const statsNext: Record<string, { attendanceRate: number | null; pendingTasks: number }> = {};
+      await Promise.all(
+        results.map(async (cls) => {
+          const studentRecord = matchingStudents.find((s) => s.classId === cls.id);
+          const classTasks = tasks.filter((t) => t.classId === cls.id);
+          if (!studentRecord) {
+            statsNext[cls.id] = { attendanceRate: null, pendingTasks: classTasks.length };
+            return;
+          }
+          const att = await getAttendanceByClass(cls.id);
+          const myAtt = att.filter((a) => a.studentId === studentRecord.id);
+          const counted = myAtt.filter((a) => excusedAsPresent || a.status !== "excused");
+          const presentCount = counted.filter(
+            (a) => a.status === "present" || a.status === "late" || (excusedAsPresent && a.status === "excused")
+          ).length;
+          const attendanceRate =
+            counted.length > 0 ? Math.round((presentCount / counted.length) * 100) : null;
+          const gradedTaskIds = new Set(
+            grades.filter((g) => g.studentId === studentRecord.id).map((g) => g.taskId)
+          );
+          const pendingTasks = classTasks.filter((t) => !gradedTaskIds.has(t.id)).length;
+          statsNext[cls.id] = { attendanceRate, pendingTasks };
+        })
+      );
+
+      setClassStatsMap(statsNext);
       setEnrolledClasses(results);
       setLoading(false);
     }
@@ -116,23 +151,31 @@ export default function StudentPortalPage() {
 
   if (loading) {
     return (
-      <div className="flex h-64 items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+      <div className="space-y-6">
+        <div className="space-y-2 pb-4 border-b border-border">
+          <Skeleton className="h-3 w-24" />
+          <Skeleton className="h-8 w-56" />
+          <Skeleton className="h-4 w-44" />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Skeleton className="h-36 rounded-2xl" />
+          <Skeleton className="h-36 rounded-2xl" />
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between pb-4 border-b border-border">
+    <div className="space-y-5 sm:space-y-8">
+      <div className="flex flex-col gap-2 pb-3 sm:pb-4 border-b border-border">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground mb-1">
             Student Portal
           </p>
-          <h1 className="text-3xl sm:text-4xl font-extrabold text-foreground tracking-tight">
+          <h1 className="text-2xl sm:text-4xl font-extrabold text-foreground tracking-tight">
             Welcome, {profile?.displayName}
           </h1>
-          <p className="text-sm text-muted-foreground mt-1">
+          <p className="text-xs sm:text-sm text-muted-foreground mt-1">
             {profile?.email}
           </p>
         </div>
@@ -164,66 +207,73 @@ export default function StudentPortalPage() {
             </Card>
           )}
           {enrolledClasses.length === 0 ? (
-            <Card className="min-h-[400px] flex items-center justify-center relative overflow-hidden">
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                <div className="h-[220px] w-[220px] rounded-full border border-border/50" />
-                <div className="absolute h-[360px] w-[360px] rounded-full border border-border/35" />
-              </div>
-              <CardContent className="relative z-10 flex flex-col items-center justify-center py-14 px-6 text-center max-w-md">
-                <div className="h-14 w-14 rounded-2xl bg-sage-panel flex items-center justify-center mb-5">
-                  <QrCode className="h-6 w-6 text-foreground/80" />
-                </div>
-                <h2 className="text-xl font-bold text-foreground tracking-tight">
-                  Enroll in a new class.
-                </h2>
-                <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
-                  Point your camera at the 40-second QR code displayed by your teacher to send a class joining request.
-                </p>
-                <Button variant="glow" className="gap-2 px-6 mt-6" onClick={() => setScannerOpen(true)}>
+            <EmptyState
+              icon={QrCode}
+              title="No enrolled classes yet"
+              description="Tap Scan QR in the bottom bar or below to scan your teacher's live 40-second class QR code."
+              action={
+                <Button variant="glow" size="lg" className="w-full sm:w-auto gap-2 px-6" onClick={() => setScannerOpen(true)}>
                   <Camera className="h-4 w-4" />
                   <span>Scan Class QR</span>
                   <ArrowUpRight className="h-3.5 w-3.5 opacity-80" />
                 </Button>
-              </CardContent>
-            </Card>
+              }
+            />
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2">
-              {displayedClasses.map((classData) => (
-                <Card
-                  key={classData.id}
-                  className="hover-lift cursor-pointer transition-colors hover:border-primary/40 flex flex-col justify-between"
-                  onClick={() => navigate(`/class/${classData.id}`)}
-                >
-                  <CardHeader className="pb-2">
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                      <div className="h-9 w-9 rounded-xl bg-sage-panel flex items-center justify-center">
-                        <BookOpen className="h-4 w-4 text-foreground/80" />
+            <div className="grid gap-3.5 sm:gap-4 sm:grid-cols-2">
+              {displayedClasses.map((classData) => {
+                const stats = classStatsMap[classData.id];
+                return (
+                  <Card
+                    key={classData.id}
+                    className="hover-lift cursor-pointer transition-all hover:border-primary/40 active:scale-[0.99] flex flex-col justify-between"
+                    onClick={() => navigate(`/class/${classData.id}`)}
+                  >
+                    <CardHeader className="pb-2">
+                      <div className="flex items-center justify-between gap-2 mb-2">
+                        <div className="h-9 w-9 rounded-xl bg-sage-panel flex items-center justify-center">
+                          <BookOpen className="h-4 w-4 text-foreground/80" />
+                        </div>
+                        {classData.subject && (
+                          <Badge variant="secondary" className="shrink-0 text-xs">
+                            {classData.subject}
+                          </Badge>
+                        )}
                       </div>
-                      {classData.subject && (
-                        <Badge variant="secondary" className="shrink-0 text-xs">
-                          {classData.subject}
-                        </Badge>
+                      <CardTitle className="text-base font-bold truncate">
+                        {classData.name}
+                      </CardTitle>
+                      {classData.teacherName && !isSapId(classData.teacherName) && (
+                        <p className="text-xs text-muted-foreground truncate">
+                          Teacher: {classData.teacherName}
+                        </p>
                       )}
-                    </div>
-                    <CardTitle className="text-base font-bold truncate">
-                      {classData.name}
-                    </CardTitle>
-                    {classData.teacherName && !isSapId(classData.teacherName) && (
-                      <p className="text-xs text-muted-foreground truncate">
-                        Teacher: {classData.teacherName}
+                    </CardHeader>
+                    <CardContent className="pt-2 space-y-2.5">
+                      {stats && (stats.attendanceRate !== null || stats.pendingTasks > 0) && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {stats.attendanceRate !== null && (
+                            <Badge variant="outline" className="text-[11px] font-mono tabular-nums">
+                              Att: {stats.attendanceRate}%
+                            </Badge>
+                          )}
+                          <Badge variant="secondary" className="text-[11px] font-mono tabular-nums">
+                            {stats.pendingTasks === 0
+                              ? "All tasks clear"
+                              : `${stats.pendingTasks} pending`}
+                          </Badge>
+                        </div>
+                      )}
+                      <p className="flex items-center justify-between text-xs text-muted-foreground">
+                        <span>Open class workspace</span>
+                        <ArrowUpRight className="h-3.5 w-3.5" />
                       </p>
-                    )}
-                  </CardHeader>
-                  <CardContent className="pt-2">
-                    <p className="flex items-center justify-between text-xs text-muted-foreground">
-                      <span>Open class workspace</span>
-                      <ArrowUpRight className="h-3.5 w-3.5" />
-                    </p>
-                  </CardContent>
-                </Card>
-              ))}
+                    </CardContent>
+                  </Card>
+                );
+              })}
 
-              <Card className="border-dashed border-border/80 bg-sage-panel/25 flex flex-col justify-between">
+              <Card className="hidden sm:flex border-dashed border-border/80 bg-sage-panel/25 flex-col justify-between">
                 <CardHeader className="pb-2">
                   <div className="h-10 w-10 rounded-xl bg-sage-panel flex items-center justify-center mb-2">
                     <QrCode className="h-5 w-5 text-foreground/80" />

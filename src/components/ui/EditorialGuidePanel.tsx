@@ -16,7 +16,7 @@ export function EditorialGuidePanel({
   footer,
 }: EditorialGuidePanelProps) {
   return (
-    <aside className="rounded-2xl bg-sage-panel p-6 sm:p-7 flex flex-col justify-between min-h-[340px] border border-border/50">
+    <aside className="hidden lg:flex rounded-2xl bg-sage-panel p-6 sm:p-7 flex-col justify-between min-h-[340px] border border-border/50">
       <div>
         <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
           {eyebrow}

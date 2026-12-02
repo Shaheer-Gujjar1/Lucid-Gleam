@@ -238,53 +238,53 @@ export function ClassDashboard({ classId }: ClassDashboardProps) {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Card className="border-none shadow-lg">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
+    <div className="space-y-4 sm:space-y-6">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-1.5">
+            <CardTitle className="text-xs sm:text-sm font-medium text-muted-foreground">
               Students
             </CardTitle>
-            <Users className="h-5 w-5 text-primary" />
+            <Users className="h-4 w-4 sm:h-5 sm:w-5 text-primary shrink-0" />
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold text-card-foreground">{students.length}</div>
+            <div className="text-2xl sm:text-3xl font-bold text-card-foreground tabular-nums">{students.length}</div>
           </CardContent>
         </Card>
 
-        <Card className="border-none shadow-lg">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-1.5">
+            <CardTitle className="text-xs sm:text-sm font-medium text-muted-foreground">
               Tasks
             </CardTitle>
-            <ClipboardList className="h-5 w-5 text-primary" />
+            <ClipboardList className="h-4 w-4 sm:h-5 sm:w-5 text-primary shrink-0" />
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold text-card-foreground">{tasks.length}</div>
+            <div className="text-2xl sm:text-3xl font-bold text-card-foreground tabular-nums">{tasks.length}</div>
           </CardContent>
         </Card>
 
-        <Card className="border-none shadow-lg">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-1.5">
+            <CardTitle className="text-xs sm:text-sm font-medium text-muted-foreground">
               Grades Given
             </CardTitle>
-            <GraduationCap className="h-5 w-5 text-primary" />
+            <GraduationCap className="h-4 w-4 sm:h-5 sm:w-5 text-primary shrink-0" />
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold text-card-foreground">{grades.length}</div>
+            <div className="text-2xl sm:text-3xl font-bold text-card-foreground tabular-nums">{grades.length}</div>
           </CardContent>
         </Card>
 
-        <Card className="border-none shadow-lg">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-1.5">
+            <CardTitle className="text-xs sm:text-sm font-medium text-muted-foreground">
               Class Average
             </CardTitle>
-            <TrendingUp className="h-5 w-5 text-primary" />
+            <TrendingUp className="h-4 w-4 sm:h-5 sm:w-5 text-primary shrink-0" />
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold text-card-foreground">
+            <div className="text-2xl sm:text-3xl font-bold text-card-foreground tabular-nums">
               {calculateAverageScore()}%
             </div>
           </CardContent>

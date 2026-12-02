@@ -101,23 +101,23 @@ export default function JoinClassPage() {
   };
 
   return (
-    <div className="space-y-8">
-      <div className="flex items-start gap-3 pb-4 border-b border-border">
-        <Button variant="ghost" size="icon" onClick={() => navigate("/")} className="mt-1">
+    <div className="space-y-5 sm:space-y-8">
+      <div className="flex items-start gap-3 pb-3 sm:pb-4 border-b border-border">
+        <Button variant="ghost" size="icon" onClick={() => navigate("/")} className="hidden md:inline-flex mt-1">
           <ArrowLeft className="h-4 w-4" />
         </Button>
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground mb-1">
             {qrType === "attendance" ? "QR Attendance" : "QR Class Enrollment"}
           </p>
-          <h1 className="text-3xl font-extrabold text-foreground tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight">
             {qrType === "attendance" ? "Mark Attendance" : "Join Class"}
           </h1>
         </div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_300px] items-start">
-        <Card className="p-6 sm:p-8">
+        <Card className="p-5 sm:p-8">
           <CardContent className="p-0 max-w-md space-y-5">
             {!classId || !token ? (
               <div className="flex items-start gap-3 text-sm text-destructive">
@@ -198,10 +198,12 @@ export default function JoinClassPage() {
                     required
                   />
                 </div>
-                <Button type="submit" variant="glow" disabled={submitting} className="w-full gap-2">
-                  {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {submitting ? "Sending Request..." : "Send Join Request"}
-                </Button>
+                <div className="sticky bottom-20 md:static pt-2">
+                  <Button type="submit" variant="glow" size="lg" disabled={submitting} className="w-full gap-2">
+                    {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                    {submitting ? "Sending Request..." : "Send Join Request"}
+                  </Button>
+                </div>
               </form>
             )}
           </CardContent>
