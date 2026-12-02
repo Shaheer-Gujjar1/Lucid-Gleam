@@ -14,30 +14,19 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email.matches('.*@student\\.uol\\.edu\\.pk$');
     }
 
-    function isAdmin() {
-      return isSignedIn() && request.auth.token.email == 'chaudharyshaheer382@gmail.com';
-    }
-
     function isUOLMember() {
-      return isTeacher() || isStudent() || isAdmin();
+      return isTeacher() || isStudent();
     }
 
-    // TEMP_DEV_DEMO: Open for dev/demo account testing. Before production, restore:
-    //   allow read, update: if isUOLMember();
-    //   allow create, delete: if isTeacher() || isAdmin();
+    // TEMP_DEV_DEMO: Open for dev/demo account testing. Before production, restore isUOLMember() / isTeacher() / isStudent() checks.
     match /qrJoinTokens/{tokenId} {
       allow read, write: if true;
     }
 
-    // TEMP_DEV_DEMO: Open for dev/demo account testing. Before production, restore:
-    //   allow read: if isUOLMember();
-    //   allow create: if isStudent() || isTeacher() || isAdmin();
-    //   allow update, delete: if isTeacher() || isAdmin();
     match /joinRequests/{requestId} {
       allow read, write: if true;
     }
 
-    // TEMP_DEV_DEMO: Dynamic QR attendance tokens & scans
     match /qrAttendanceTokens/{tokenId} {
       allow read, write: if true;
     }
@@ -46,7 +35,6 @@ service cloud.firestore {
       allow read, write: if true;
     }
 
-    // TEMP_DEV_DEMO: Student notifications & subject blacklists
     match /studentNotifications/{notifId} {
       allow read, write: if true;
     }
@@ -55,12 +43,23 @@ service cloud.firestore {
       allow read, write: if true;
     }
 
-    // TEMP_DEV_DEMO: Live synced tasks & grades for student portal
     match /syncedTasks/{taskId} {
       allow read, write: if true;
     }
 
     match /syncedGrades/{gradeId} {
+      allow read, write: if true;
+    }
+
+    match /syncedBehaviour/{entryId} {
+      allow read, write: if true;
+    }
+
+    match /behaviourVisibility/{classId} {
+      allow read, write: if true;
+    }
+
+    match /syncedClasses/{classId} {
       allow read, write: if true;
     }
 

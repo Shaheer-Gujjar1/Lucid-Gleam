@@ -10,6 +10,8 @@ import { queueableFirestoreSet, queueableFirestoreUpdate } from "./offlineSyncQu
 
 const NOTIFS_KEY = "markme_student_notifications";
 const BLACKLISTS_KEY = "markme_student_blacklists";
+const BEHAVIOUR_SYNC_KEY = "markme_synced_behaviour";
+const BEHAVIOUR_VIS_KEY = "markme_behaviour_visibility";
 const CHANNEL_NAME = "markme-qr-sync";
 
 export interface StudentNotification {
@@ -57,7 +59,13 @@ function writeLocalMap<T>(key: string, map: Record<string, T>): void {
   }
 }
 
-function broadcastUpdate(type: "student-notifs-updated" | "student-blacklists-updated"): void {
+type SyncBroadcastType =
+  | "student-notifs-updated"
+  | "student-blacklists-updated"
+  | "synced-behaviour-updated"
+  | "behaviour-vis-updated";
+
+function broadcastUpdate(type: SyncBroadcastType): void {
   try {
     const ch = new BroadcastChannel(CHANNEL_NAME);
     ch.postMessage({ type });
@@ -69,8 +77,12 @@ function broadcastUpdate(type: "student-notifs-updated" | "student-blacklists-up
 
 function subscribeToSyncedCollection<T extends { id: string }>(params: {
   storageKey: string;
-  broadcastType: "student-notifs-updated" | "student-blacklists-updated";
-  collectionName: "studentNotifications" | "studentBlacklists";
+  broadcastType: SyncBroadcastType;
+  collectionName:
+    | "studentNotifications"
+    | "studentBlacklists"
+    | "syncedBehaviour"
+    | "behaviourVisibility";
   constraints: ReturnType<typeof where>[];
   filterLocal: (item: T) => boolean;
   sortItems: (items: T[]) => T[];
@@ -86,12 +98,17 @@ function subscribeToSyncedCollection<T extends { id: string }>(params: {
     callback,
   } = params;
 
-  const emitMerged = (remote: T[] = []) => {
+  let latestRemote: T[] = [];
+
+  const emitMerged = (remote?: T[]) => {
+    if (remote !== undefined) {
+      latestRemote = remote;
+    }
     const merged = new Map<string, T>();
     Object.values(readLocalMap<T>(storageKey))
       .filter(filterLocal)
       .forEach((item) => merged.set(item.id, item));
-    remote.filter(filterLocal).forEach((item) => merged.set(item.id, item));
+    latestRemote.filter(filterLocal).forEach((item) => merged.set(item.id, item));
     callback(sortItems(Array.from(merged.values())));
   };
 
@@ -361,5 +378,83 @@ export function subscribeToStudentBlacklists(
     filterLocal: (b) => b.studentEmail.toLowerCase() === emailLower,
     sortItems: (items) => items.sort((a, b) => b.createdAt - a.createdAt),
     callback,
+  });
+}
+
+// ========== BEHAVIOUR HISTORY LOG & VISIBILITY ==========
+
+export interface SyncedBehaviourEntry {
+  id: string;
+  classId: string;
+  studentEmail: string;
+  date: string;
+  lectureNumber: number;
+  subjectName?: string;
+  rating: string;
+  delta: number;
+  comments?: string;
+  updatedAt: number;
+}
+
+interface BehaviourVisibilityDoc {
+  id: string;
+  visible: boolean;
+}
+
+export function syncBehaviourEntry(params: Omit<SyncedBehaviourEntry, "id" | "updatedAt">): void {
+  const emailLower = params.studentEmail.trim().toLowerCase();
+  if (!emailLower) return;
+  const id = `${params.classId}_${params.date}_${params.lectureNumber}_${emailLower}`;
+  const entry: SyncedBehaviourEntry = {
+    ...params,
+    id,
+    studentEmail: emailLower,
+    updatedAt: Date.now(),
+  };
+  const local = readLocalMap<SyncedBehaviourEntry>(BEHAVIOUR_SYNC_KEY);
+  local[id] = entry;
+  writeLocalMap(BEHAVIOUR_SYNC_KEY, local);
+  broadcastUpdate("synced-behaviour-updated");
+  queueableFirestoreSet("syncedBehaviour", id, entry as unknown as Record<string, unknown>);
+}
+
+export function subscribeToStudentBehaviourEntries(
+  classId: string,
+  studentEmail: string,
+  callback: (entries: SyncedBehaviourEntry[]) => void
+): () => void {
+  const emailLower = studentEmail.trim().toLowerCase();
+  return subscribeToSyncedCollection<SyncedBehaviourEntry>({
+    storageKey: BEHAVIOUR_SYNC_KEY,
+    broadcastType: "synced-behaviour-updated",
+    collectionName: "syncedBehaviour",
+    constraints: [where("classId", "==", classId), where("studentEmail", "==", emailLower)],
+    filterLocal: (e) => e.classId === classId && e.studentEmail.toLowerCase() === emailLower,
+    sortItems: (items) => items.sort((a, b) => b.date.localeCompare(a.date) || b.updatedAt - a.updatedAt),
+    callback,
+  });
+}
+
+export function setBehaviourHistoryVisible(classId: string, visible: boolean): void {
+  const docEntry: BehaviourVisibilityDoc = { id: classId, visible };
+  const local = readLocalMap<BehaviourVisibilityDoc>(BEHAVIOUR_VIS_KEY);
+  local[classId] = docEntry;
+  writeLocalMap(BEHAVIOUR_VIS_KEY, local);
+  broadcastUpdate("behaviour-vis-updated");
+  queueableFirestoreSet("behaviourVisibility", classId, docEntry as unknown as Record<string, unknown>);
+}
+
+export function subscribeToBehaviourHistoryVisibility(
+  classId: string,
+  callback: (visible: boolean) => void
+): () => void {
+  return subscribeToSyncedCollection<BehaviourVisibilityDoc>({
+    storageKey: BEHAVIOUR_VIS_KEY,
+    broadcastType: "behaviour-vis-updated",
+    collectionName: "behaviourVisibility",
+    constraints: [where("id", "==", classId)],
+    filterLocal: (d) => d.id === classId,
+    sortItems: (items) => items,
+    callback: (items) => callback(items[0]?.visible ?? true),
   });
 }

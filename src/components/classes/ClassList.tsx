@@ -32,6 +32,8 @@ import {
   Institute,
   Class,
 } from "@/lib/db";
+import { syncClassMeta } from "@/lib/taskGradeSync";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface ClassListProps {
   institute: Institute;
@@ -40,6 +42,7 @@ interface ClassListProps {
 }
 
 export function ClassList({ institute, onBack, onSelectClass }: ClassListProps) {
+  const { profile } = useAuth();
   const [classes, setClasses] = useState<Class[]>([]);
   const [studentCounts, setStudentCounts] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
@@ -49,8 +52,14 @@ export function ClassList({ institute, onBack, onSelectClass }: ClassListProps) 
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
   const [formData, setFormData] = useState({
-    name: "",
+    program: "",
+    semester: "",
+    section: "",
+    subject: "",
   });
+
+  const resetForm = () =>
+    setFormData({ program: "", semester: "", section: "", subject: "" });
 
   useEffect(() => {
     loadClasses();
@@ -72,28 +81,47 @@ export function ClassList({ institute, onBack, onSelectClass }: ClassListProps) 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.name.trim()) {
-      toast.error("Please enter a class name");
+    const program = formData.program.trim();
+    const semester = formData.semester.trim();
+    const section = formData.section.trim();
+    const subject = formData.subject.trim();
+    if (!program || !semester || !subject) {
+      toast.error("Please enter Program, Semester, and Subject Name");
       return;
     }
+    const formattedName = [program, semester, section].filter(Boolean).join(" · ");
+    const teacherName = profile?.displayName?.trim() || editingClass?.teacherName;
 
     try {
       if (editingClass) {
-        await updateClass({
+        const updatedClass: Class = {
           ...editingClass,
-          name: formData.name,
-        });
+          name: formattedName,
+          program,
+          semester,
+          section: section || undefined,
+          subject,
+          teacherName,
+        };
+        await updateClass(updatedClass);
+        syncClassMeta(updatedClass);
         toast.success("Class updated successfully");
       } else {
-        await addClass({
+        const createdClass = await addClass({
           instituteId: institute.id,
-          name: formData.name,
+          name: formattedName,
+          program,
+          semester,
+          section: section || undefined,
+          subject,
+          teacherName,
         });
+        syncClassMeta(createdClass);
         toast.success("Class added successfully");
       }
       setIsDialogOpen(false);
       setEditingClass(null);
-      setFormData({ name: "" });
+      resetForm();
       loadClasses();
     } catch (error) {
       toast.error("An error occurred");
@@ -104,7 +132,10 @@ export function ClassList({ institute, onBack, onSelectClass }: ClassListProps) 
     e.stopPropagation();
     setEditingClass(classData);
     setFormData({
-      name: classData.name,
+      program: classData.program ?? classData.name,
+      semester: classData.semester ?? "",
+      section: classData.section ?? "",
+      subject: classData.subject ?? "",
     });
     setIsDialogOpen(true);
   };
@@ -151,7 +182,7 @@ export function ClassList({ institute, onBack, onSelectClass }: ClassListProps) 
             setIsDialogOpen(open);
             if (!open) {
               setEditingClass(null);
-              setFormData({ name: "" });
+              resetForm();
             }
           }}
         >
@@ -169,19 +200,48 @@ export function ClassList({ institute, onBack, onSelectClass }: ClassListProps) 
               </DialogTitle>
             </DialogHeader>
             <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-2">
+                  <Label htmlFor="program">Program *</Label>
+                  <Input
+                    id="program"
+                    value={formData.program}
+                    onChange={(e) => setFormData((prev) => ({ ...prev, program: e.target.value }))}
+                    placeholder="e.g., BSSE"
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="semester">Semester *</Label>
+                  <Input
+                    id="semester"
+                    value={formData.semester}
+                    onChange={(e) => setFormData((prev) => ({ ...prev, semester: e.target.value }))}
+                    placeholder="e.g., 5th"
+                    required
+                  />
+                </div>
+              </div>
+
               <div className="space-y-2">
-                <Label htmlFor="name">Class Name *</Label>
+                <Label htmlFor="section">Section (leave blank if none)</Label>
                 <Input
-                  id="name"
-                  value={formData.name}
-                  onChange={(e) =>
-                    setFormData((prev) => ({ ...prev, name: e.target.value }))
-                  }
-                  placeholder="e.g., Grade 10-A, Section B"
+                  id="section"
+                  value={formData.section}
+                  onChange={(e) => setFormData((prev) => ({ ...prev, section: e.target.value }))}
+                  placeholder="e.g., A (optional)"
                 />
-                <p className="text-xs text-muted-foreground">
-                  You can add subjects in the Schedule tab after creating the class.
-                </p>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="subject">Subject Name *</Label>
+                <Input
+                  id="subject"
+                  value={formData.subject}
+                  onChange={(e) => setFormData((prev) => ({ ...prev, subject: e.target.value }))}
+                  placeholder="e.g., Operating Systems"
+                  required
+                />
               </div>
 
               <div className="flex justify-end gap-2">

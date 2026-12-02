@@ -159,19 +159,50 @@ export async function consumeAndSendJoinRequest(params: {
   rollNumber?: string;
 }): Promise<JoinRequest> {
   const { classId, token, studentName, studentEmail, studentPhoto, rollNumber } = params;
+  const emailLower = studentEmail.trim().toLowerCase();
   const now = Date.now();
+  const requestId = `${classId}_${emailLower}`;
   let className = "Class";
 
-  // Try Firestore transaction first for atomic single-use enforcement
+  // Prevent already-enrolled or pending students from burning a valid QR code
+  const existingLocalReqs = readLocalMap<JoinRequest>(REQUESTS_KEY);
+  const localMatch =
+    existingLocalReqs[requestId] ??
+    Object.values(existingLocalReqs).find(
+      (r) => r.classId === classId && r.studentEmail.toLowerCase() === emailLower
+    );
+  if (localMatch?.status === "approved") {
+    throw new Error("You are already enrolled in this class.");
+  }
+  if (localMatch?.status === "pending") {
+    throw new Error("You already have a pending join request for this class.");
+  }
+
+  let builtRequest: JoinRequest | null = null;
+
+  // Try Firestore transaction first for atomic single-use + anti-trolling enforcement
   let usedFirestore = false;
   let firestoreDenied = false;
   try {
     const tokenRef = doc(firestore, "qrJoinTokens", token);
+    const requestRef = doc(firestore, "joinRequests", requestId);
     const snap = await getDoc(tokenRef);
     if (snap.exists()) {
       usedFirestore = true;
       await runTransaction(firestore, async (tx) => {
-        const currentSnap = await tx.get(tokenRef);
+        const [currentSnap, existingReqSnap] = await Promise.all([
+          tx.get(tokenRef),
+          tx.get(requestRef),
+        ]);
+        if (existingReqSnap.exists()) {
+          const existingStatus = (existingReqSnap.data() as JoinRequest).status;
+          if (existingStatus === "approved") {
+            throw new Error("You are already enrolled in this class.");
+          }
+          if (existingStatus === "pending") {
+            throw new Error("You already have a pending join request for this class.");
+          }
+        }
         const data = currentSnap.data() as QrJoinToken | undefined;
         if (!data || data.classId !== classId) {
           throw new Error("Invalid QR code for this class.");
@@ -183,7 +214,19 @@ export async function consumeAndSendJoinRequest(params: {
           throw new Error("This QR code has expired (40s limit). Scan the new QR code.");
         }
         className = data.className;
-        tx.update(tokenRef, { used: true, usedBy: studentEmail });
+        builtRequest = {
+          id: requestId,
+          classId,
+          className,
+          studentName: studentName.trim(),
+          studentEmail: emailLower,
+          ...(studentPhoto ? { studentPhoto } : {}),
+          ...(rollNumber?.trim() ? { rollNumber: rollNumber.trim() } : {}),
+          status: "pending",
+          createdAt: now,
+        };
+        tx.update(tokenRef, { used: true, usedBy: emailLower });
+        tx.set(requestRef, builtRequest);
       });
     }
   } catch (err) {
@@ -211,16 +254,16 @@ export async function consumeAndSendJoinRequest(params: {
       throw new Error("This QR code has expired (40s limit). Scan the new QR code.");
     }
     className = data.className;
-    localTokens[token] = { ...data, used: true, usedBy: studentEmail };
+    localTokens[token] = { ...data, used: true, usedBy: emailLower };
     writeLocalMap(TOKENS_KEY, localTokens);
   }
 
-  const request: JoinRequest = {
-    id: crypto.randomUUID(),
+  const request: JoinRequest = builtRequest ?? {
+    id: requestId,
     classId,
     className,
     studentName: studentName.trim(),
-    studentEmail: studentEmail.trim().toLowerCase(),
+    studentEmail: emailLower,
     ...(studentPhoto ? { studentPhoto } : {}),
     ...(rollNumber?.trim() ? { rollNumber: rollNumber.trim() } : {}),
     status: "pending",
@@ -230,10 +273,12 @@ export async function consumeAndSendJoinRequest(params: {
   const localReqs = readLocalMap<JoinRequest>(REQUESTS_KEY);
   localReqs[request.id] = request;
   writeLocalMap(REQUESTS_KEY, localReqs);
-  broadcastQrEvent({ type: "token-used", token, usedBy: studentEmail });
+  broadcastQrEvent({ type: "token-used", token, usedBy: emailLower });
   broadcastQrEvent({ type: "requests-updated" });
 
-  queueableFirestoreSet("joinRequests", request.id, request as unknown as Record<string, unknown>);
+  if (!usedFirestore) {
+    queueableFirestoreSet("joinRequests", request.id, request as unknown as Record<string, unknown>);
+  }
 
   return request;
 }
@@ -496,6 +541,7 @@ export async function consumeAttendanceQr(params: {
   studentEmail: string;
 }): Promise<AttendanceScan> {
   const { classId, token, studentName, studentEmail } = params;
+  const emailLower = studentEmail.trim().toLowerCase();
   const now = Date.now();
   let meta: Pick<
     AttendanceQrToken,
@@ -503,6 +549,22 @@ export async function consumeAttendanceQr(params: {
   > = {
     date: new Date().toISOString().split("T")[0],
     lectureNumber: 1,
+  };
+  let builtScan: AttendanceScan | null = null;
+
+  const hasLocalDuplicateScan = (date: string, lectureNumber: number) => {
+    const scanId = `${classId}_${date}_${lectureNumber}_${emailLower}`;
+    const localScans = readLocalMap<AttendanceScan>(ATT_SCANS_KEY);
+    return Boolean(
+      localScans[scanId] ||
+        Object.values(localScans).some(
+          (s) =>
+            s.classId === classId &&
+            s.date === date &&
+            s.lectureNumber === lectureNumber &&
+            s.studentEmail.toLowerCase() === emailLower
+        )
+    );
   };
 
   let usedFirestore = false;
@@ -513,9 +575,12 @@ export async function consumeAttendanceQr(params: {
     if (snap.exists()) {
       const preData = snap.data() as AttendanceQrToken | undefined;
       if (preData && preData.classId === classId) {
+        if (hasLocalDuplicateScan(preData.date, preData.lectureNumber)) {
+          throw new Error("You have already marked attendance for this lecture.");
+        }
         const activeBan = await getActiveBlacklistForStudentSubject(
           classId,
-          studentEmail,
+          emailLower,
           preData.subjectId
         );
         if (activeBan) {
@@ -535,6 +600,12 @@ export async function consumeAttendanceQr(params: {
         if (!data || data.classId !== classId) {
           throw new Error("Invalid attendance QR code for this class.");
         }
+        const scanId = `${classId}_${data.date}_${data.lectureNumber}_${emailLower}`;
+        const scanRef = doc(firestore, "attendanceScans", scanId);
+        const existingScanSnap = await tx.get(scanRef);
+        if (existingScanSnap.exists()) {
+          throw new Error("You have already marked attendance for this lecture.");
+        }
         if (data.used) {
           throw new Error("This QR code has already been used. Scan the new QR code.");
         }
@@ -549,7 +620,27 @@ export async function consumeAttendanceQr(params: {
           lectureTime: data.lectureTime,
           lateThresholdPercent: data.lateThresholdPercent,
         };
-        tx.update(tokenRef, { used: true, usedBy: studentEmail });
+        const attendanceStatus = computeAttendanceStatusFromLectureTime(
+          meta.date,
+          meta.lectureTime,
+          now,
+          meta.lateThresholdPercent
+        );
+        builtScan = {
+          id: scanId,
+          classId,
+          date: meta.date,
+          lectureNumber: meta.lectureNumber,
+          ...(meta.subjectId ? { subjectId: meta.subjectId } : {}),
+          ...(meta.subjectName ? { subjectName: meta.subjectName } : {}),
+          ...(meta.lectureTime ? { lectureTime: meta.lectureTime } : {}),
+          status: attendanceStatus,
+          studentName: studentName.trim(),
+          studentEmail: emailLower,
+          createdAt: now,
+        };
+        tx.update(tokenRef, { used: true, usedBy: emailLower });
+        tx.set(scanRef, builtScan);
       });
     }
   } catch (err) {
@@ -569,6 +660,9 @@ export async function consumeAttendanceQr(params: {
           : "Invalid or expired attendance QR code."
       );
     }
+    if (hasLocalDuplicateScan(data.date, data.lectureNumber)) {
+      throw new Error("You have already marked attendance for this lecture.");
+    }
     if (data.used) {
       throw new Error("This QR code has already been used. Scan the new QR code.");
     }
@@ -577,7 +671,7 @@ export async function consumeAttendanceQr(params: {
     }
     const activeBan = await getActiveBlacklistForStudentSubject(
       classId,
-      studentEmail,
+      emailLower,
       data.subjectId
     );
     if (activeBan) {
@@ -594,38 +688,38 @@ export async function consumeAttendanceQr(params: {
       lectureTime: data.lectureTime,
       lateThresholdPercent: data.lateThresholdPercent,
     };
-    localTokens[token] = { ...data, used: true, usedBy: studentEmail };
+    localTokens[token] = { ...data, used: true, usedBy: emailLower };
     writeLocalMap(ATT_TOKENS_KEY, localTokens);
   }
 
-  const attendanceStatus = computeAttendanceStatusFromLectureTime(
-    meta.date,
-    meta.lectureTime,
-    now,
-    meta.lateThresholdPercent
-  );
-
-  const scan: AttendanceScan = {
-    id: crypto.randomUUID(),
+  const scan: AttendanceScan = builtScan ?? {
+    id: `${classId}_${meta.date}_${meta.lectureNumber}_${emailLower}`,
     classId,
     date: meta.date,
     lectureNumber: meta.lectureNumber,
     ...(meta.subjectId ? { subjectId: meta.subjectId } : {}),
     ...(meta.subjectName ? { subjectName: meta.subjectName } : {}),
     ...(meta.lectureTime ? { lectureTime: meta.lectureTime } : {}),
-    status: attendanceStatus,
+    status: computeAttendanceStatusFromLectureTime(
+      meta.date,
+      meta.lectureTime,
+      now,
+      meta.lateThresholdPercent
+    ),
     studentName: studentName.trim(),
-    studentEmail: studentEmail.trim().toLowerCase(),
+    studentEmail: emailLower,
     createdAt: now,
   };
 
   const localScans = readLocalMap<AttendanceScan>(ATT_SCANS_KEY);
   localScans[scan.id] = scan;
   writeLocalMap(ATT_SCANS_KEY, localScans);
-  broadcastQrEvent({ type: "att-token-used", token, usedBy: studentEmail });
+  broadcastQrEvent({ type: "att-token-used", token, usedBy: emailLower });
   broadcastQrEvent({ type: "att-scans-updated" });
 
-  queueableFirestoreSet("attendanceScans", scan.id, scan as unknown as Record<string, unknown>);
+  if (!usedFirestore) {
+    queueableFirestoreSet("attendanceScans", scan.id, scan as unknown as Record<string, unknown>);
+  }
   return scan;
 }
 

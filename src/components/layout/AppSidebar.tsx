@@ -66,7 +66,7 @@ export function AppSidebar({ isDark, onToggleTheme, onNavigate, mobile = false }
         { to: "/settings", label: "Settings", icon: Settings, active: location.pathname === "/settings" },
       ]
     : [
-        { to: "/", label: profile?.role === "admin" ? "Admin" : "Institutes", icon: Home, active: location.pathname === "/" },
+        { to: "/", label: "Institutes", icon: Home, active: location.pathname === "/" },
         { to: "/files", label: "Files", icon: FolderOpen, active: location.pathname === "/files" },
         { to: "/reminders", label: "Reminders", icon: Bell, active: location.pathname === "/reminders" },
         { to: "/settings", label: "Settings", icon: Settings, active: location.pathname === "/settings" },

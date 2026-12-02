@@ -42,10 +42,10 @@ import {
   Student,
 } from "@/lib/db";
 import {
-  extractStudentSapId,
   getDuplicateNameStudentIds,
   getStudentDisplayName,
   isDuplicateStudent,
+  isSapId,
 } from "@/lib/studentUtils";
 import {
   QR_EXPIRY_SECONDS,
@@ -180,7 +180,8 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
   }, [isQrDialogOpen, activeQr, generateFreshQr]);
 
   const handleApproveRequest = async (req: JoinRequest) => {
-    const resolvedRollNumber = req.rollNumber?.trim() || extractStudentSapId(req.studentEmail);
+    const trimmedRoll = req.rollNumber?.trim();
+    const resolvedRollNumber = trimmedRoll && !isSapId(trimmedRoll) ? trimmedRoll : undefined;
     const duplicateCheck = isDuplicateStudent(
       req.studentName,
       resolvedRollNumber,
@@ -348,7 +349,7 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex items-center gap-2 flex-wrap">
                       <p className="font-semibold text-sm text-foreground truncate">{req.studentName}</p>
-                      {req.rollNumber && (
+                      {req.rollNumber && !isSapId(req.rollNumber) && (
                         <Badge variant="secondary" className="text-[11px] font-mono">
                           {req.rollNumber}
                         </Badge>
@@ -419,7 +420,7 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
                     <h3 className="font-bold text-card-foreground truncate">
                       {getStudentDisplayName(student, duplicateNameIds)}
                     </h3>
-                    {student.rollNumber && (
+                    {student.rollNumber && !isSapId(student.rollNumber) && (
                       <p className="text-xs text-muted-foreground">Roll No: {student.rollNumber}</p>
                     )}
                     {student.email && (

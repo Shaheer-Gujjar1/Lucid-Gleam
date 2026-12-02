@@ -1,7 +1,16 @@
-import { signInWithPopup, signOut as firebaseSignOut, onAuthStateChanged, deleteUser, User } from "firebase/auth";
+import {
+  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
+  signOut as firebaseSignOut,
+  onAuthStateChanged,
+  deleteUser,
+  User,
+} from "firebase/auth";
 import { auth, googleProvider } from "./firebase";
+import { isSapId } from "./studentUtils";
 
-export type UserRole = "admin" | "teacher" | "student";
+export type UserRole = "teacher" | "student";
 
 export interface AuthProfile {
   uid: string;
@@ -12,11 +21,6 @@ export interface AuthProfile {
   role: UserRole;
 }
 
-// Allowlisted admin emails
-export const ADMIN_EMAILS: ReadonlyArray<string> = [
-  "chaudharyshaheer382@gmail.com",
-];
-
 export const ALLOWED_DOMAINS = {
   teacher: "teacher.uol.edu.pk",
   student: "student.uol.edu.pk",
@@ -25,7 +29,6 @@ export const ALLOWED_DOMAINS = {
 export function resolveRoleFromEmail(email: string | null | undefined): UserRole | null {
   if (!email) return null;
   const normalized = email.trim().toLowerCase();
-  if (ADMIN_EMAILS.includes(normalized)) return "admin";
 
   const atIndex = normalized.lastIndexOf("@");
   if (atIndex === -1) return null;
@@ -44,10 +47,28 @@ function getInitials(name: string, email: string): string {
   return (parts[0]?.slice(0, 2) || email.slice(0, 2)).toUpperCase();
 }
 
+function resolveGoogleDisplayName(user: User, role: UserRole): string {
+  const candidates = [
+    user.displayName,
+    ...(user.providerData?.map((p) => p?.displayName) ?? []),
+  ];
+  for (const candidate of candidates) {
+    const trimmed = candidate?.trim();
+    if (trimmed && !isSapId(trimmed)) {
+      return trimmed;
+    }
+  }
+  const emailPrefix = user.email?.split("@")[0]?.trim();
+  if (emailPrefix && !isSapId(emailPrefix)) {
+    return emailPrefix;
+  }
+  return role === "teacher" ? "Teacher" : "Student";
+}
+
 export function buildAuthProfile(user: User): AuthProfile | null {
   const role = resolveRoleFromEmail(user.email);
   if (!role || !user.email) return null;
-  const displayName = user.displayName || user.email.split("@")[0];
+  const displayName = resolveGoogleDisplayName(user, role);
   return {
     uid: user.uid,
     email: user.email,
@@ -58,8 +79,31 @@ export function buildAuthProfile(user: User): AuthProfile | null {
   };
 }
 
-export async function signInWithGoogleUOL(): Promise<AuthProfile> {
-  const result = await signInWithPopup(auth, googleProvider);
+export async function signInWithGoogleUOL(): Promise<AuthProfile | null> {
+  let result;
+  try {
+    result = await signInWithPopup(auth, googleProvider);
+  } catch (err) {
+    const code =
+      typeof err === "object" && err !== null && "code" in err
+        ? String((err as { code?: string }).code)
+        : "";
+    if (
+      code === "auth/popup-blocked" ||
+      code === "auth/operation-not-supported-in-this-environment"
+    ) {
+      await signInWithRedirect(auth, googleProvider);
+      return null;
+    }
+    if (code === "auth/unauthorized-domain") {
+      throw new Error("This domain is not authorized for Google Sign-In.");
+    }
+    if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
+      throw new Error("Sign-in popup was closed before completing.");
+    }
+    throw err;
+  }
+
   const profile = buildAuthProfile(result.user);
   if (!profile) {
     try {
@@ -69,10 +113,20 @@ export async function signInWithGoogleUOL(): Promise<AuthProfile> {
       await firebaseSignOut(auth);
     }
     throw new Error(
-      `Access restricted. Please sign in with @${ALLOWED_DOMAINS.student}, @${ALLOWED_DOMAINS.teacher}, or an authorized admin account.`
+      `Access restricted. Please sign in with @${ALLOWED_DOMAINS.student} or @${ALLOWED_DOMAINS.teacher}.`
     );
   }
   return profile;
+}
+
+export async function signOutUser(): Promise<void> {
+  // TEMP_DEV_DEMO: Remove sessionStorage cleanup before production
+  try {
+    sessionStorage.removeItem(DEMO_STORAGE_KEY);
+  } catch {
+    // Ignore
+  }
+  await firebaseSignOut(auth);
 }
 
 // TEMP_DEV_DEMO: Remove DEMO_STORAGE_KEY, DEMO_PROFILES, getDemoProfile, signInAsDemo before production
@@ -95,14 +149,6 @@ export const DEMO_PROFILES: Record<UserRole, AuthProfile> = {
     initials: "DS",
     role: "student",
   },
-  admin: {
-    uid: "demo-admin",
-    email: "chaudharyshaheer382@gmail.com",
-    displayName: "Demo Admin",
-    photoURL: null,
-    initials: "DA",
-    role: "admin",
-  },
 };
 
 export function getDemoProfile(): AuthProfile | null {
@@ -123,17 +169,21 @@ export function signInAsDemo(role: UserRole): AuthProfile {
   return DEMO_PROFILES[role];
 }
 
-export async function signOutUser(): Promise<void> {
-  // TEMP_DEV_DEMO: Remove sessionStorage cleanup before production
-  try {
-    sessionStorage.removeItem(DEMO_STORAGE_KEY);
-  } catch {
-    // Ignore
-  }
-  await firebaseSignOut(auth);
-}
-
 export function subscribeToAuth(callback: (profile: AuthProfile | null) => void): () => void {
+  void getRedirectResult(auth)
+    .then(async (result) => {
+      if (!result?.user) return;
+      const profile = buildAuthProfile(result.user);
+      if (!profile) {
+        try {
+          await deleteUser(result.user);
+        } catch {
+          await firebaseSignOut(auth);
+        }
+      }
+    })
+    .catch(() => {});
+
   return onAuthStateChanged(auth, async (user) => {
     if (!user) {
       // TEMP_DEV_DEMO: Remove getDemoProfile() fallback before production

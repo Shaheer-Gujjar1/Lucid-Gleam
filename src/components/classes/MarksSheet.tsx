@@ -96,6 +96,43 @@ interface MarksSheetConfig {
 
 // Preset templates
 const PRESET_TEMPLATES: Record<string, MarksSheetConfig> = {
+  uolStandard: {
+    id: "uolStandard",
+    name: "UOL Standard (20 + 30 + 50)",
+    sessional: {
+      usePercentage: false,
+      columns: [
+        { id: "attendance", name: "Attendance", maxMarks: 5, type: "auto", autoSource: "attendance" },
+        { id: "behaviour", name: "Behaviour", maxMarks: 5, type: "auto", autoSource: "behaviour" },
+        { id: "assignments", name: "Assignments", maxMarks: 5, type: "auto", autoSource: "assignments" },
+        { id: "quizzes", name: "Quizzes", maxMarks: 5, type: "auto", autoSource: "quizzes" },
+      ],
+    },
+    exams: [
+      { id: "mids", name: "Mid Term", maxMarks: 30 },
+      { id: "finals", name: "Final Exam", maxMarks: 50 },
+    ],
+    totalMaxMarks: 100,
+  },
+  uolLab: {
+    id: "uolLab",
+    name: "UOL With Lab (20 + 20 + 10 Lab + 50)",
+    sessional: {
+      usePercentage: false,
+      columns: [
+        { id: "attendance", name: "Attendance", maxMarks: 5, type: "auto", autoSource: "attendance" },
+        { id: "behaviour", name: "Behaviour", maxMarks: 5, type: "auto", autoSource: "behaviour" },
+        { id: "assignments", name: "Assignments", maxMarks: 5, type: "auto", autoSource: "assignments" },
+        { id: "quizzes", name: "Quizzes", maxMarks: 5, type: "auto", autoSource: "quizzes" },
+        { id: "lab_assessments", name: "Lab Assessment", maxMarks: 10, type: "auto", autoSource: "lab_assessments" },
+      ],
+    },
+    exams: [
+      { id: "mids", name: "Mid Term", maxMarks: 20 },
+      { id: "finals", name: "Final Exam", maxMarks: 50 },
+    ],
+    totalMaxMarks: 100,
+  },
   semester: {
     id: "semester",
     name: "Semester System",
@@ -163,7 +200,7 @@ export function MarksSheet({ classId }: MarksSheetProps) {
   const [behaviour, setBehaviour] = useState<Behaviour[]>([]);
   const [loading, setLoading] = useState(true);
   
-  const [config, setConfig] = useState<MarksSheetConfig>(PRESET_TEMPLATES.semester);
+  const [config, setConfig] = useState<MarksSheetConfig>(PRESET_TEMPLATES.uolStandard);
   const [manualMarks, setManualMarks] = useState<Record<string, Record<string, number>>>({});
   const [showConfigDialog, setShowConfigDialog] = useState(false);
   const [newColumnName, setNewColumnName] = useState("Assignments");
@@ -206,10 +243,13 @@ export function MarksSheet({ classId }: MarksSheetProps) {
         const parsed = JSON.parse(saved);
         setConfig(parsed.config);
         setManualMarks(parsed.manualMarks || {});
+        return;
       } catch (e) {
         console.error("Failed to load config", e);
       }
     }
+    setConfig(PRESET_TEMPLATES.uolStandard);
+    setManualMarks({});
   }
 
   function saveConfig() {

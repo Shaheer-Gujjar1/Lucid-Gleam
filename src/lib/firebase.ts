@@ -19,7 +19,7 @@ export const firestore = initializeFirestore(firebaseApp, {
   experimentalAutoDetectLongPolling: true,
 });
 export const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({ prompt: "select_account" });
+googleProvider.setCustomParameters({ prompt: "select_account", hd: "uol.edu.pk" });
 
 // Initialize analytics only in supported browser environments
 isSupported()

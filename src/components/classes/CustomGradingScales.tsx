@@ -36,6 +36,21 @@ interface GradingScale {
 
 const defaultScales: GradingScale[] = [
   {
+    id: "uol-official",
+    name: "UOL Official Grading Scale",
+    levels: [
+      { grade: "A+", minPercentage: 85, maxPercentage: 100, color: "chart-1" },
+      { grade: "A", minPercentage: 80, maxPercentage: 84, color: "chart-1" },
+      { grade: "B+", minPercentage: 75, maxPercentage: 79, color: "chart-2" },
+      { grade: "B", minPercentage: 70, maxPercentage: 74, color: "chart-2" },
+      { grade: "C+", minPercentage: 65, maxPercentage: 69, color: "chart-3" },
+      { grade: "C", minPercentage: 60, maxPercentage: 64, color: "chart-3" },
+      { grade: "D+", minPercentage: 55, maxPercentage: 59, color: "chart-4" },
+      { grade: "D", minPercentage: 50, maxPercentage: 54, color: "chart-4" },
+      { grade: "F", minPercentage: 0, maxPercentage: 49, color: "destructive" },
+    ],
+  },
+  {
     id: "us-standard",
     name: "US Standard (A-F)",
     levels: [
@@ -102,7 +117,7 @@ export function CustomGradingScales() {
       setScales(defaultScales);
     }
     
-    setActiveScale(savedActive || "us-standard");
+    setActiveScale(savedActive || "uol-official");
   }, []);
 
   const saveScales = (newScales: GradingScale[]) => {

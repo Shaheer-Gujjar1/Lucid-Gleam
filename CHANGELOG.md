@@ -13,6 +13,7 @@
 - Added `DESIGN.md` documenting the Botanical Sage, Deep Forest & Electric Lime color tokens, typography scale, button/card specs, and layout shell.
 
 ### Features & Grading
+- Resolved teacher and student display names from Google Sign-In (`user.displayName` / `providerData`) without falling back to numeric SAP IDs (`auth.ts`, `studentUtils.ts`), and removed SAP ID display and auto-fill across `StudentPortalPage`, `StudentClassPage`, `JoinClassPage`, and `ClassStudents`.
 - Added `Lab Assessment` task type and a 50-character custom type description box when `Other` is selected in `ClassTasks` (`src/lib/db.ts`, `src/components/classes/ClassTasks.tsx`).
 - Added inline sessional max-marks editing and a combined `Attendance + Behaviour <= 50` marks cap in `MarksSheet` (`src/components/classes/MarksSheet.tsx`), plus `lab_assessments` auto-fill support.
 - Enforced a shared 100-mark class budget across `MarksSheet` and `ClassTasks` (`src/lib/marksBudget.ts`) with remaining-marks feedback and opt-out via the `Include in Marks Sheet` toggle.
@@ -32,6 +33,17 @@
 - Updated `Footer` to floating style with `A PRODUCT OF LUMEN LAB` linking to `https://quantam-bio.netlify.app/`, generated a modern Mark Me logo (`public/logo.png`) and multi-size `.ico` favicon (`public/favicon.ico`) used across `index.html`, `AppSidebar`, and `LoginPage`, and simplified the browser tab title to `Mark Me`.
 - Added full PWA/Android launcher & notification icon set (`icon-96.png`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png`, `site.webmanifest`), SEO files (`robots.txt`, `sitemap.xml`, JSON-LD), and rich Open Graph/Twitter link preview metadata (`og-image.png`) in `index.html`.
 - Redesigned `NotFound` (`src/pages/NotFound.tsx`) to match Mark Me's light/dark-mode editorial UI and routed unknown paths as well as direct browser navigation to `/robots.txt`, `/sitemap.xml`, and similar files (`App.tsx`, `vite.config.ts`) to the custom 404 page.
+- Hardened QR enrollment and attendance (`src/lib/qrEnrollment.ts`) with deterministic per-student document IDs (`joinRequests`, `attendanceScans`) and pre-consume duplicate checks inside Firestore `runTransaction` so concurrent scans serialize cleanly and already-enrolled or already-attended students are rejected without burning valid QR tokens.
+- Added `hd: "uol.edu.pk"` to `googleProvider.setCustomParameters` (`src/lib/firebase.ts`) to filter Google's account picker to `uol.edu.pk` accounts.
+- Added the **UOL Official Grading Scale** (`A+` 85–100% down to `F` 0–49%) as the default grading scale in `CustomGradingScales` (`src/components/classes/CustomGradingScales.tsx`).
+- Added UOL Marks Sheet presets (`UOL Standard (20 + 30 + 50)` as default when no saved class preference exists, and `UOL With Lab (20 + 20 + 10 Lab + 50)` auto-pulling Lab Assessment tasks) in `MarksSheet` (`src/components/classes/MarksSheet.tsx`), while preserving any existing per-class `localStorage` configuration.
+- Removed the Admin role/portal (`AdminPortalPage.tsx` and Admin demo login) while preserving Teacher and Student demo accounts (`TEMP_DEV_DEMO` in `auth.ts`, `AuthContext.tsx`, `LoginPage.tsx`, `firestore.rules`), and trimmed redundant UOL domain copy from `LoginPage.tsx`.
+- Added subject-wise attendance percentage breakdown and `<75%` low-attendance warning alerts with recovery lecture counts (`summarizeSubjectAttendance` in `src/lib/marksBudget.ts`, `StudentClassPage.tsx`).
+- Added synced **Behaviour History Log** for students (`StudentClassPage.tsx`, `studentNotificationsAndBlacklist.ts`, `firestore.rules`) controlled by a per-class **Show Behaviour History to Students** toggle in `ClassBehaviour.tsx`.
+- Fixed newest-first sorting in `StudentClassPage` (`mergedHistory` and `behaviourLog`) and `latestRemote` retention in `studentNotificationsAndBlacklist.ts` / `taskGradeSync.ts`.
+- Added a **Notification Detail Dialog** in `AppLayout.tsx` so clicking a student notification marks it as read and opens the full teacher message/details with an **Open Class** action.
+- Added live class name/metadata sync (`syncClassMeta`, `subscribeToSyncedClasses` in `taskGradeSync.ts`, `ClassList.tsx`, `StudentPortalPage.tsx`, `StudentClassPage.tsx`, `firestore.rules`) so renamed classes update immediately on the student side.
+- Updated class creation/editing (`ClassList.tsx`, `db.ts`, `taskGradeSync.ts`) to capture `Program`, `Semester`, optional `Section`, `Subject Name`, and the creating teacher's name, displaying the teacher name on student class cards and `StudentClassPage.tsx`.
 - Enforced an 80-character limit and code/HTML/SQL-injection validation on behaviour comments at both UI (`ClassBehaviour`) and IndexedDB (`upsertBehaviour`) boundaries (`src/lib/marksBudget.ts`).
 
 ### Authentication & Role System

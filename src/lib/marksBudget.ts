@@ -7,6 +7,7 @@ export const BASE_BEHAVIOUR_POINTS = 100;
 export const LATE_ATTENDANCE_PENALTY = 1;
 export const BLACKLIST_ABSENT_PENALTY = 2;
 export const DEFAULT_LATE_THRESHOLD_PERCENT = 25;
+export const ATTENDANCE_WARNING_THRESHOLD = 75;
 export const MAX_BEHAVIOUR_COMMENT_LENGTH = 80;
 
 const UNSAFE_CODE_OR_SQL_PATTERN =
@@ -116,6 +117,45 @@ export function calculateAttendanceRate(
   if (records.length === 0) return 0;
   const presentCount = records.filter((a) => isAttendancePresent(a.status, excusedAsPresent)).length;
   return presentCount / records.length;
+}
+
+export interface SubjectAttendanceSummary {
+  subjectName: string;
+  present: number;
+  total: number;
+  rate: number;
+  belowThreshold: boolean;
+  classesNeeded: number;
+}
+
+/**
+ * Groups attendance records by subject and flags subjects below the threshold (default 75%).
+ */
+export function summarizeSubjectAttendance(
+  records: ReadonlyArray<{ subjectName?: string; status: Attendance["status"] }>,
+  excusedAsPresent: boolean,
+  threshold: number = ATTENDANCE_WARNING_THRESHOLD
+): SubjectAttendanceSummary[] {
+  const bySubject = new Map<string, { present: number; total: number }>();
+  for (const rec of records) {
+    const key = rec.subjectName?.trim() || "General";
+    const entry = bySubject.get(key) ?? { present: 0, total: 0 };
+    entry.total += 1;
+    if (isAttendancePresent(rec.status, excusedAsPresent)) entry.present += 1;
+    bySubject.set(key, entry);
+  }
+
+  return Array.from(bySubject.entries())
+    .map(([subjectName, { present, total }]) => {
+      const rate = total > 0 ? Math.round((present / total) * 100) : 100;
+      const belowThreshold = rate < threshold;
+      const classesNeeded =
+        belowThreshold && threshold < 100
+          ? Math.max(0, Math.ceil((threshold * total - 100 * present) / (100 - threshold)))
+          : 0;
+      return { subjectName, present, total, rate, belowThreshold, classesNeeded };
+    })
+    .sort((a, b) => a.rate - b.rate || a.subjectName.localeCompare(b.subjectName));
 }
 
 /**

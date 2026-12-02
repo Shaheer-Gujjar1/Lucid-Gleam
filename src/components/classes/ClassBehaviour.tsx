@@ -2,6 +2,7 @@ import { useEffect, useState, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Table,
@@ -47,6 +48,12 @@ import {
 } from "@/lib/marksBudget";
 import { emitDataChange, subscribeToDataChanges } from "@/lib/dataEvents";
 import { getSafeErrorMessage } from "@/lib/utils";
+import { Switch } from "@/components/ui/switch";
+import {
+  setBehaviourHistoryVisible,
+  subscribeToBehaviourHistoryVisibility,
+  syncBehaviourEntry,
+} from "@/lib/studentNotificationsAndBlacklist";
 
 interface ClassBehaviourProps {
   classId: string;
@@ -94,6 +101,11 @@ export function ClassBehaviour({ classId }: ClassBehaviourProps) {
   const [studentSearch, setStudentSearch] = useState("");
   const [allBehaviour, setAllBehaviour] = useState<Behaviour[]>([]);
   const [allAttendance, setAllAttendance] = useState<Attendance[]>([]);
+  const [showHistoryToStudents, setShowHistoryToStudents] = useState(true);
+
+  useEffect(() => {
+    return subscribeToBehaviourHistoryVisibility(classId, setShowHistoryToStudents);
+  }, [classId]);
 
   // Derived values from schedule
   const subjects = classData?.subjects || [];
@@ -223,6 +235,19 @@ export function ClassBehaviour({ classId }: ClassBehaviourProps) {
       ]);
       setExistingLectures(lectures);
       setAllBehaviour(behAll);
+      const targetStudent = students.find((s) => s.id === studentId);
+      if (targetStudent?.email) {
+        syncBehaviourEntry({
+          classId,
+          studentEmail: targetStudent.email,
+          date: selectedDate,
+          lectureNumber: selectedLecture,
+          subjectName: selectedSubject?.name,
+          rating,
+          delta: BEHAVIOUR_LIKERT_SCALE[rating].delta,
+          comments: current.comments || undefined,
+        });
+      }
       emitDataChange("behaviour", "update", classId);
       
       toast.success("Behaviour saved");
@@ -260,6 +285,19 @@ export function ClassBehaviour({ classId }: ClassBehaviourProps) {
         selectedSubject?.name,
         check.sanitized
       );
+      const targetStudent = students.find((s) => s.id === studentId);
+      if (targetStudent?.email) {
+        syncBehaviourEntry({
+          classId,
+          studentEmail: targetStudent.email,
+          date: selectedDate,
+          lectureNumber: selectedLecture,
+          subjectName: selectedSubject?.name,
+          rating: current.rating,
+          delta: BEHAVIOUR_LIKERT_SCALE[current.rating].delta,
+          comments: check.sanitized || undefined,
+        });
+      }
       toast.success("Comments saved");
       return true;
     } catch (error) {
@@ -370,6 +408,30 @@ export function ClassBehaviour({ classId }: ClassBehaviourProps) {
 
   return (
     <div className="space-y-6">
+      <div className="flex items-center justify-between rounded-xl border border-border bg-card px-4 py-3">
+        <div>
+          <Label htmlFor="show-beh-history" className="text-sm font-medium">
+            Show Behaviour History to Students
+          </Label>
+          <p className="text-xs text-muted-foreground">
+            Allow students to view their lecture-by-lecture behaviour points &amp; remarks.
+          </p>
+        </div>
+        <Switch
+          id="show-beh-history"
+          checked={showHistoryToStudents}
+          onCheckedChange={(checked) => {
+            setShowHistoryToStudents(checked);
+            setBehaviourHistoryVisible(classId, checked);
+            toast.success(
+              checked
+                ? "Behaviour history is now visible to students"
+                : "Behaviour history hidden from students"
+            );
+          }}
+        />
+      </div>
+
       {/* Setup Alert */}
       {!hasSubjects && (
         <Alert>

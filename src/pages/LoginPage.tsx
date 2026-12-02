@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { EditorialGuidePanel } from "@/components/ui/EditorialGuidePanel";
 import { signInWithGoogleUOL, ALLOWED_DOMAINS, UserRole } from "@/lib/auth";
 import { useAuth } from "@/contexts/AuthContext";
-import { ShieldCheck, ArrowUpRight, AlertCircle, Loader2, FlaskConical } from "lucide-react";
+import { ArrowUpRight, AlertCircle, Loader2, FlaskConical } from "lucide-react";
 import { toast } from "sonner";
 import { getSafeErrorMessage } from "@/lib/utils";
 
@@ -21,7 +21,9 @@ export default function LoginPage() {
     setError(null);
     try {
       const profile = await signInWithGoogleUOL();
-      toast.success(`Signed in as ${profile.displayName} (${profile.role})`);
+      if (profile) {
+        toast.success(`Signed in as ${profile.displayName} (${profile.role})`);
+      }
     } catch (err) {
       const message = getSafeErrorMessage(err, "Google sign-in failed. Please try again.");
       setError(message);
@@ -50,15 +52,11 @@ export default function LoginPage() {
           <Card className="flex flex-col justify-center p-6 sm:p-10">
             <CardContent className="p-0 space-y-6 max-w-md">
               <div>
-                <Badge variant="secondary" className="gap-1.5 text-[11px] font-semibold mb-4">
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  Google-Only UOL Authentication
-                </Badge>
                 <h2 className="text-3xl font-extrabold tracking-tight text-foreground">
                   Sign in to your workspace.
                 </h2>
                 <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
-                  Use your official UOL Google account. Your role (Teacher, Student, or Admin) is detected automatically from your email.
+                  Use your official UOL Google account to continue.
                 </p>
               </div>
 
@@ -106,8 +104,8 @@ export default function LoginPage() {
                   <Badge variant="secondary" className="text-[10px]">DEV</Badge>
                 </Button>
                 {showDemoRoles && (
-                  <div className="grid grid-cols-3 gap-2 pt-1">
-                    {(["teacher", "student", "admin"] as UserRole[]).map((role) => (
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    {(["teacher", "student"] as UserRole[]).map((role) => (
                       <Button
                         key={role}
                         type="button"
@@ -125,32 +123,18 @@ export default function LoginPage() {
                   </div>
                 )}
               </div>
-
-              <div className="pt-4 border-t border-border space-y-2">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                  Allowed UOL Domains
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <Badge variant="outline" className="font-mono text-xs">
-                    @{ALLOWED_DOMAINS.teacher}
-                  </Badge>
-                  <Badge variant="outline" className="font-mono text-xs">
-                    @{ALLOWED_DOMAINS.student}
-                  </Badge>
-                </div>
-              </div>
             </CardContent>
           </Card>
 
           <EditorialGuidePanel
-            eyebrow="Role Detection"
+            eyebrow="Access"
             number="00"
-            title="One login for everyone."
-            description="Sign in or sign up with a single Google click. No passwords or manual role selection needed."
+            title="Automatic role detection."
+            description="Sign in with one click — your role is detected from your UOL email."
             highlights={[
               `Teacher: @${ALLOWED_DOMAINS.teacher}`,
               `Student: @${ALLOWED_DOMAINS.student}`,
-              "Admin: Authorized UOL admin email.",
+              "Single-click Google sign-in.",
             ]}
             footer="Mark Me · UOL Access"
           />

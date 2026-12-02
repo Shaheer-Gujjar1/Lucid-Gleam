@@ -5,6 +5,13 @@ import { GraduationCap, Bell, Search, User, AlertTriangle, Clock, Calendar, Chec
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { useState, useEffect, useRef } from "react";
@@ -42,6 +49,8 @@ export function AppLayout() {
   const [studentNotifs, setStudentNotifs] = useState<StudentNotification[]>([]);
   const [enrolledClassIds, setEnrolledClassIds] = useState<string[]>([]);
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(new Set());
+  const [notifPopoverOpen, setNotifPopoverOpen] = useState(false);
+  const [selectedNotif, setSelectedNotif] = useState<NotificationItem | null>(null);
   const sessionStartedAtRef = useRef<number>(Date.now());
   const seenNotifIdsRef = useRef<Set<string>>(new Set());
   const [isDark, setIsDark] = useState(() => document.documentElement.classList.contains("dark"));
@@ -290,7 +299,7 @@ export function AppLayout() {
               </Button>
 
               {/* Notifications Popover */}
-              <Popover>
+              <Popover open={notifPopoverOpen} onOpenChange={setNotifPopoverOpen}>
                 <PopoverTrigger asChild>
                   <Button
                     variant="ghost"
@@ -345,11 +354,13 @@ export function AppLayout() {
                                 );
                               }
                               if (profile?.role === "student") {
-                                navigate(`/class/${notification.classId}`);
+                                setNotifPopoverOpen(false);
+                                setSelectedNotif(notification);
                                 return;
                               }
                               const cls = classes.find((c) => c.id === notification.classId);
                               if (cls) {
+                                setNotifPopoverOpen(false);
                                 navigate(`/institute/${cls.instituteId}/class/${cls.id}?tab=tasks&taskId=${notification.id}`);
                               }
                             }}
@@ -359,7 +370,7 @@ export function AppLayout() {
                               <p className={`text-sm text-foreground truncate ${notification.isRead ? "font-normal" : "font-semibold"}`}>
                                 {notification.title}
                               </p>
-                              <p className="text-xs text-muted-foreground">{notification.description}</p>
+                              <p className="text-xs text-muted-foreground line-clamp-1">{notification.description}</p>
                               <Badge
                                 variant={
                                   notification.type === "overdue" ||
@@ -435,6 +446,44 @@ export function AppLayout() {
       </CommandGroup>
     </CommandList>
   </CommandDialog>
+
+  <Dialog open={!!selectedNotif} onOpenChange={(open) => !open && setSelectedNotif(null)}>
+    <DialogContent className="sm:max-w-md">
+      {selectedNotif && (
+        <>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 pr-6">
+              {getNotificationIcon(selectedNotif.type)}
+              <span>{selectedNotif.title}</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              {selectedNotif.time}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <p className="text-sm text-foreground whitespace-pre-wrap rounded-xl bg-muted/40 p-3.5 leading-relaxed">
+              {selectedNotif.description}
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setSelectedNotif(null)}>
+                Close
+              </Button>
+              <Button
+                variant="glow"
+                onClick={() => {
+                  const classId = selectedNotif.classId;
+                  setSelectedNotif(null);
+                  navigate(`/class/${classId}`);
+                }}
+              >
+                Open Class
+              </Button>
+            </div>
+          </div>
+        </>
+      )}
+    </DialogContent>
+  </Dialog>
     </div >
   );
 }

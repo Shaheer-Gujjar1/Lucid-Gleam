@@ -13,7 +13,6 @@ const LoginPage = lazy(() => import("./pages/LoginPage"));
 const StudentPortalPage = lazy(() => import("./pages/StudentPortalPage"));
 const StudentClassPage = lazy(() => import("./pages/StudentClassPage"));
 const JoinClassPage = lazy(() => import("./pages/JoinClassPage"));
-const AdminPortalPage = lazy(() => import("./pages/AdminPortalPage"));
 const InstitutesPage = lazy(() => import("./pages/InstitutesPage"));
 const InstitutePage = lazy(() => import("./pages/InstitutePage"));
 const ClassPage = lazy(() => import("./pages/ClassPage"));
@@ -83,10 +82,7 @@ function AppRoutes() {
             </>
           ) : (
             <>
-              <Route
-                path="/"
-                element={profile.role === "admin" ? <AdminPortalPage /> : <InstitutesPage />}
-              />
+              <Route path="/" element={<InstitutesPage />} />
               <Route path="/institute/:instituteId" element={<InstitutePage />} />
               <Route path="/institute/:instituteId/class/:classId" element={<ClassPage />} />
               <Route path="/settings" element={<SettingsPage />} />

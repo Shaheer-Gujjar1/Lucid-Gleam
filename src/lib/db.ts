@@ -26,6 +26,10 @@ export interface Class {
   id: string;
   instituteId: string;
   name: string;
+  program?: string;
+  semester?: string;
+  section?: string;
+  teacherName?: string;
   subject?: string; // Legacy single subject
   subjects?: ClassSubject[]; // Multiple subjects
   lectureCount?: number; // Number of lectures per day

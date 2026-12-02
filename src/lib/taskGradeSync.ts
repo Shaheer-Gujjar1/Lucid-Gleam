@@ -13,6 +13,7 @@ import type { Grade, Task } from "./db";
 
 const TASKS_KEY = "markme_synced_tasks";
 const GRADES_KEY = "markme_synced_grades";
+const CLASSES_KEY = "markme_synced_classes";
 const CHANNEL_NAME = "markme-qr-sync";
 
 export interface SyncedTask {
@@ -57,7 +58,9 @@ function writeLocalMap<T>(key: string, map: Record<string, T>): void {
   }
 }
 
-function broadcastSync(type: "synced-tasks-updated" | "synced-grades-updated"): void {
+type SyncType = "synced-tasks-updated" | "synced-grades-updated" | "synced-classes-updated";
+
+function broadcastSync(type: SyncType): void {
   try {
     const ch = new BroadcastChannel(CHANNEL_NAME);
     ch.postMessage({ type });
@@ -69,20 +72,25 @@ function broadcastSync(type: "synced-tasks-updated" | "synced-grades-updated"): 
 
 function subscribeToSyncedCollection<T extends { id: string }>(params: {
   storageKey: string;
-  broadcastType: "synced-tasks-updated" | "synced-grades-updated";
-  collectionName: "syncedTasks" | "syncedGrades";
+  broadcastType: SyncType;
+  collectionName: "syncedTasks" | "syncedGrades" | "syncedClasses";
   constraints: ReturnType<typeof where>[];
   filterLocal: (item: T) => boolean;
   callback: (items: T[]) => void;
 }): () => void {
   const { storageKey, broadcastType, collectionName, constraints, filterLocal, callback } = params;
 
-  const emitMerged = (remote: T[] = []) => {
+  let latestRemote: T[] = [];
+
+  const emitMerged = (remote?: T[]) => {
+    if (remote !== undefined) {
+      latestRemote = remote;
+    }
     const merged = new Map<string, T>();
     Object.values(readLocalMap<T>(storageKey))
       .filter(filterLocal)
       .forEach((item) => merged.set(item.id, item));
-    remote.filter(filterLocal).forEach((item) => merged.set(item.id, item));
+    latestRemote.filter(filterLocal).forEach((item) => merged.set(item.id, item));
     callback(Array.from(merged.values()));
   };
 
@@ -282,6 +290,58 @@ export function subscribeToStudentAllGrades(
     collectionName: "syncedGrades",
     constraints: [where("studentEmail", "==", emailLower)],
     filterLocal: (g) => g.studentEmail.toLowerCase() === emailLower,
+    callback,
+  });
+}
+
+export interface SyncedClassMeta {
+  id: string;
+  name: string;
+  program?: string;
+  semester?: string;
+  section?: string;
+  subject?: string;
+  teacherName?: string;
+  updatedAt: number;
+}
+
+export function syncClassMeta(cls: {
+  id: string;
+  name: string;
+  program?: string;
+  semester?: string;
+  section?: string;
+  subject?: string;
+  teacherName?: string;
+}): void {
+  const entry: SyncedClassMeta = {
+    id: cls.id,
+    name: cls.name.trim(),
+    ...(cls.program ? { program: cls.program } : {}),
+    ...(cls.semester ? { semester: cls.semester } : {}),
+    ...(cls.section ? { section: cls.section } : {}),
+    ...(cls.subject ? { subject: cls.subject } : {}),
+    ...(cls.teacherName ? { teacherName: cls.teacherName } : {}),
+    updatedAt: Date.now(),
+  };
+  const local = readLocalMap<SyncedClassMeta>(CLASSES_KEY);
+  local[entry.id] = entry;
+  writeLocalMap(CLASSES_KEY, local);
+  broadcastSync("synced-classes-updated");
+  queueableFirestoreSet("syncedClasses", entry.id, entry as unknown as Record<string, unknown>);
+}
+
+export function subscribeToSyncedClasses(
+  classIds: string[],
+  callback: (classes: SyncedClassMeta[]) => void
+): () => void {
+  const set = new Set(classIds);
+  return subscribeToSyncedCollection<SyncedClassMeta>({
+    storageKey: CLASSES_KEY,
+    broadcastType: "synced-classes-updated",
+    collectionName: "syncedClasses",
+    constraints: [],
+    filterLocal: (c) => set.has(c.id),
     callback,
   });
 }

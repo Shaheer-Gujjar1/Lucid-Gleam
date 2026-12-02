@@ -1,6 +1,14 @@
 import { Student } from "./db";
 
 /**
+ * Returns true if a string is a numeric SAP ID (e.g. `70123456`) rather than a name or roll number.
+ */
+export function isSapId(value?: string | null): boolean {
+  if (!value) return false;
+  return /^\d+$/.test(value.trim());
+}
+
+/**
  * Extracts the student's SAP ID (used as roll number) from their university email
  * (e.g. `7016543@student.uol.edu.pk` -> `7016543`).
  */
@@ -47,10 +55,11 @@ export function getStudentDisplayName(
   student: Student,
   duplicateIds: Set<string>
 ): string {
-  if (duplicateIds.has(student.id) && student.rollNumber) {
-    return `${student.name} (${student.rollNumber})`;
+  const safeName = isSapId(student.name) ? "Student" : student.name;
+  if (duplicateIds.has(student.id) && student.rollNumber && !isSapId(student.rollNumber)) {
+    return `${safeName} (${student.rollNumber})`;
   }
-  return student.name;
+  return safeName;
 }
 
 /**

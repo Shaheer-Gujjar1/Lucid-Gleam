@@ -9,16 +9,17 @@ import { useAuth } from "@/contexts/AuthContext";
 import { getAllStudents, getAllClasses, Class } from "@/lib/db";
 import { ArrowUpRight, Camera, QrCode, Clock, BookOpen } from "lucide-react";
 import { JoinRequest, subscribeToStudentJoinRequests } from "@/lib/qrEnrollment";
-import { extractStudentSapId } from "@/lib/studentUtils";
+import { isSapId } from "@/lib/studentUtils";
+import { SyncedClassMeta, subscribeToSyncedClasses } from "@/lib/taskGradeSync";
 
 export default function StudentPortalPage() {
   const { profile } = useAuth();
   const navigate = useNavigate();
   const [enrolledClasses, setEnrolledClasses] = useState<Class[]>([]);
   const [myRequests, setMyRequests] = useState<JoinRequest[]>([]);
+  const [syncedClassMeta, setSyncedClassMeta] = useState<SyncedClassMeta[]>([]);
   const [loading, setLoading] = useState(true);
   const [scannerOpen, setScannerOpen] = useState(false);
-  const studentSapId = extractStudentSapId(profile?.email);
 
   useEffect(() => {
     if (!profile?.email) return;
@@ -70,6 +71,32 @@ export default function StudentPortalPage() {
     loadStudentData();
   }, [profile, myRequests]);
 
+  useEffect(() => {
+    const ids = Array.from(
+      new Set([
+        ...enrolledClasses.map((c) => c.id),
+        ...myRequests.filter((r) => r.status === "approved").map((r) => r.classId),
+      ])
+    );
+    if (ids.length === 0) return;
+    return subscribeToSyncedClasses(ids, setSyncedClassMeta);
+  }, [myRequests, enrolledClasses.length]);
+
+  const displayedClasses = enrolledClasses.map((cls) => {
+    const synced = syncedClassMeta.find((s) => s.id === cls.id);
+    return synced
+      ? {
+          ...cls,
+          name: synced.name,
+          program: synced.program ?? cls.program,
+          semester: synced.semester ?? cls.semester,
+          section: synced.section ?? cls.section,
+          subject: synced.subject ?? cls.subject,
+          teacherName: synced.teacherName ?? cls.teacherName,
+        }
+      : cls;
+  });
+
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center">
@@ -90,7 +117,6 @@ export default function StudentPortalPage() {
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
             {profile?.email}
-            {studentSapId ? ` · SAP ID / Roll No: ${studentSapId}` : ""}
           </p>
         </div>
       </div>
@@ -145,7 +171,7 @@ export default function StudentPortalPage() {
             </Card>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2">
-              {enrolledClasses.map((classData) => (
+              {displayedClasses.map((classData) => (
                 <Card
                   key={classData.id}
                   className="hover-lift cursor-pointer transition-colors hover:border-primary/40 flex flex-col justify-between"
@@ -165,6 +191,11 @@ export default function StudentPortalPage() {
                     <CardTitle className="text-base font-bold truncate">
                       {classData.name}
                     </CardTitle>
+                    {classData.teacherName && !isSapId(classData.teacherName) && (
+                      <p className="text-xs text-muted-foreground truncate">
+                        Teacher: {classData.teacherName}
+                      </p>
+                    )}
                   </CardHeader>
                   <CardContent className="pt-2">
                     <p className="flex items-center justify-between text-xs text-muted-foreground">

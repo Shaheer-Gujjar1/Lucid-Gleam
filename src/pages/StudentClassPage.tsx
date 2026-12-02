@@ -40,10 +40,14 @@ import {
 } from "@/lib/db";
 import { subscribeToDataChanges } from "@/lib/dataEvents";
 import {
+  ATTENDANCE_WARNING_THRESHOLD,
   BASE_BEHAVIOUR_POINTS,
+  BLACKLIST_ABSENT_PENALTY,
+  LATE_ATTENDANCE_PENALTY,
   calculateAttendanceRate,
   calculateStudentBehaviourPoints,
   getExcusedAsPresent,
+  summarizeSubjectAttendance,
 } from "@/lib/marksBudget";
 import {
   AttendanceScan,
@@ -54,13 +58,19 @@ import {
 import {
   StudentBlacklist,
   StudentNotification,
+  SyncedBehaviourEntry,
+  subscribeToBehaviourHistoryVisibility,
+  subscribeToStudentBehaviourEntries,
   subscribeToStudentBlacklists,
   subscribeToStudentNotifications,
 } from "@/lib/studentNotificationsAndBlacklist";
 import {
+  SyncedClassMeta,
   subscribeToClassSyncedTasks,
   subscribeToStudentClassGrades,
+  subscribeToSyncedClasses,
 } from "@/lib/taskGradeSync";
+import { isSapId } from "@/lib/studentUtils";
 
 export default function StudentClassPage() {
   const { classId } = useParams<{ classId: string }>();
@@ -80,6 +90,9 @@ export default function StudentClassPage() {
   const [liveScans, setLiveScans] = useState<AttendanceScan[]>([]);
   const [activeBans, setActiveBans] = useState<StudentBlacklist[]>([]);
   const [classNotifs, setClassNotifs] = useState<StudentNotification[]>([]);
+  const [syncedBeh, setSyncedBeh] = useState<SyncedBehaviourEntry[]>([]);
+  const [syncedClassMeta, setSyncedClassMeta] = useState<SyncedClassMeta | null>(null);
+  const [showBehaviourHistory, setShowBehaviourHistory] = useState(true);
   const [approvedReq, setApprovedReq] = useState<JoinRequest | null>(null);
   const [loading, setLoading] = useState(true);
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -103,6 +116,11 @@ export default function StudentClassPage() {
     });
     const unsubTasks = subscribeToClassSyncedTasks(classId, setSyncedTasks);
     const unsubGrades = subscribeToStudentClassGrades(classId, profile.email, setSyncedGrades);
+    const unsubBeh = subscribeToStudentBehaviourEntries(classId, profile.email, setSyncedBeh);
+    const unsubBehVis = subscribeToBehaviourHistoryVisibility(classId, setShowBehaviourHistory);
+    const unsubClass = subscribeToSyncedClasses([classId], (items) => {
+      setSyncedClassMeta(items[0] ?? null);
+    });
     return () => {
       unsubReqs();
       unsubScans();
@@ -110,6 +128,9 @@ export default function StudentClassPage() {
       unsubNotifs();
       unsubTasks();
       unsubGrades();
+      unsubBeh();
+      unsubBehVis();
+      unsubClass();
     };
   }, [profile?.email, classId]);
 
@@ -224,6 +245,7 @@ export default function StudentClassPage() {
         subjectName?: string;
         lectureTime?: string;
         scannedAt?: number;
+        createdAtMs?: number;
         status: Attendance["status"];
       }
     >();
@@ -243,6 +265,7 @@ export default function StudentClassPage() {
         lectureNumber: lec,
         subjectName,
         lectureTime,
+        createdAtMs: new Date(rec.createdAt).getTime(),
         status: rec.status,
       });
     }
@@ -280,9 +303,57 @@ export default function StudentClassPage() {
     }
 
     return Array.from(byKey.values()).sort(
-      (a, b) => b.date.localeCompare(a.date) || b.lectureNumber - a.lectureNumber
+      (a, b) =>
+        b.date.localeCompare(a.date) ||
+        (b.scannedAt ?? b.createdAtMs ?? 0) - (a.scannedAt ?? a.createdAtMs ?? 0) ||
+        b.lectureNumber - a.lectureNumber
     );
   })();
+
+  const subjectStats = summarizeSubjectAttendance(mergedHistory, getExcusedAsPresent());
+  const lowAttendanceSubjects = subjectStats.filter((s) => s.belowThreshold);
+
+  const behaviourLog = [
+    ...syncedBeh.map((b) => ({
+      id: b.id,
+      date: b.date,
+      lectureNumber: b.lectureNumber,
+      subjectName: b.subjectName,
+      label: b.rating.replace("_", " "),
+      delta: b.delta,
+      note: b.comments,
+      timestamp: b.updatedAt,
+    })),
+    ...mergedHistory
+      .filter((r) => r.status === "late")
+      .map((r) => ({
+        id: `late_${r.id}`,
+        date: r.date,
+        lectureNumber: r.lectureNumber,
+        subjectName: r.subjectName,
+        label: "Late attendance",
+        delta: -LATE_ATTENDANCE_PENALTY,
+        note: undefined,
+        timestamp: r.scannedAt ?? r.createdAtMs ?? 0,
+      })),
+    ...records
+      .filter((r) => r.status === "absent" && r.blacklistedAbsent)
+      .map((r) => ({
+        id: `bl_${r.id}`,
+        date: r.date,
+        lectureNumber: r.lectureNumber ?? 1,
+        subjectName: r.subjectName,
+        label: "Blacklisted absence",
+        delta: -BLACKLIST_ABSENT_PENALTY,
+        note: r.notes,
+        timestamp: new Date(r.createdAt).getTime(),
+      })),
+  ].sort(
+    (a, b) =>
+      b.date.localeCompare(a.date) ||
+      b.timestamp - a.timestamp ||
+      b.lectureNumber - a.lectureNumber
+  );
 
   if (loading) {
     return (
@@ -323,14 +394,22 @@ export default function StudentClassPage() {
           </Button>
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-3xl sm:text-4xl font-extrabold text-foreground tracking-tight">
-              {classData.name}
+              {syncedClassMeta?.name ?? classData.name}
             </h1>
-            {classData.subject && (
+            {(syncedClassMeta?.subject ?? classData.subject) && (
               <Badge variant="secondary" className="text-xs">
-                {classData.subject}
+                {syncedClassMeta?.subject ?? classData.subject}
               </Badge>
             )}
           </div>
+          {(() => {
+            const teacherName = syncedClassMeta?.teacherName ?? classData.teacherName;
+            return teacherName && !isSapId(teacherName) ? (
+              <p className="text-sm text-muted-foreground">
+                Teacher: {teacherName}
+              </p>
+            ) : null;
+          })()}
         </div>
 
         <Button
@@ -408,6 +487,58 @@ export default function StudentClassPage() {
               </CardContent>
             </Card>
           </div>
+
+          {lowAttendanceSubjects.length > 0 && (
+            <div className="flex items-start gap-3 rounded-2xl border border-destructive/50 bg-destructive/10 p-4 text-sm">
+              <AlertTriangle className="h-5 w-5 text-destructive shrink-0 mt-0.5" />
+              <div className="space-y-0.5">
+                <p className="font-semibold text-destructive">
+                  Low Attendance Alert (&lt;{ATTENDANCE_WARNING_THRESHOLD}%)
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {lowAttendanceSubjects
+                    .map((s) => `${s.subjectName} (${s.rate}% — attend ${s.classesNeeded} more)`)
+                    .join(" · ")}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {subjectStats.length > 0 && (
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center justify-between text-base">
+                  <span className="flex items-center gap-2">
+                    <Calendar className="h-4 w-4 text-primary" />
+                    Subject-wise Attendance
+                  </span>
+                  <span className="text-xs font-normal text-muted-foreground">
+                    Min {ATTENDANCE_WARNING_THRESHOLD}% required
+                  </span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {subjectStats.map((sub) => (
+                  <div key={sub.subjectName} className="space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-foreground">{sub.subjectName}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-muted-foreground tabular-nums">
+                          {sub.present}/{sub.total} ({sub.rate}%)
+                        </span>
+                        {sub.belowThreshold && (
+                          <Badge variant="destructive" className="text-[10px]">
+                            Attend {sub.classesNeeded} more
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                    <Progress value={sub.rate} className="h-1.5" />
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
 
           <Card>
             <CardHeader className="pb-3">
@@ -549,6 +680,58 @@ export default function StudentClassPage() {
               )}
             </CardContent>
           </Card>
+
+          {showBehaviourHistory && (
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center justify-between text-base">
+                  <span className="flex items-center gap-2">
+                    <Heart className="h-4 w-4 text-primary" />
+                    Behaviour History Log
+                  </span>
+                  <span className="text-xs font-normal text-muted-foreground">
+                    {behaviourLog.length} entr{behaviourLog.length === 1 ? "y" : "ies"}
+                  </span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {behaviourLog.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-muted-foreground">
+                    No behaviour entries recorded yet.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-border/60">
+                    {behaviourLog.map((item) => (
+                      <div key={item.id} className="flex items-start justify-between gap-3 py-3 text-sm">
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold capitalize text-foreground">{item.label}</span>
+                            {item.subjectName && (
+                              <Badge variant="secondary" className="text-[11px]">
+                                {item.subjectName}
+                              </Badge>
+                            )}
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            Lecture {String(item.lectureNumber).padStart(2, "0")} · {item.date}
+                          </p>
+                          {item.note && (
+                            <p className="text-xs text-foreground/80 pt-0.5">{item.note}</p>
+                          )}
+                        </div>
+                        <Badge
+                          variant={item.delta < 0 ? "destructive" : item.delta > 0 ? "default" : "secondary"}
+                          className="font-mono shrink-0"
+                        >
+                          {item.delta > 0 ? `+${item.delta}` : item.delta} pts
+                        </Badge>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
 
           {classNotifs.length > 0 && (
             <Card>
