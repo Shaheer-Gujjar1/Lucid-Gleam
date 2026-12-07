@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Android / Capacitor
+- **Capacitor Android Wrapper (`capacitor.config.ts` & `android/`):** Added `@capacitor/core`, `@capacitor/cli`, and `@capacitor/android`, configured `capacitor.config.ts` (`appId: "com.lumenlab.markme"`, `server.url: "https://m-arkme.netlify.app"`, `cleartext: false`) for automatic live updates from Netlify, generated the `android/` native project, and added `CAMERA` permission to `android/app/src/main/AndroidManifest.xml`.
+
 ### Security Hardening
 - **Production Checklist Hardening (Validation, Rate-Limiting, Error Boundary, Hosting & Skeletons):**
   - Strengthened `firestore.rules` with server-side type, string-length, range, and enum validation (`isValidString`, score `0..1000`, task maxScore `1..100`, lectureNumber `1..50`, blacklist `1..4`, behaviour rating/delta validation).
