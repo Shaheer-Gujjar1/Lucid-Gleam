@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { lazy, Suspense, useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -7,16 +7,18 @@ import { ArrowLeft, ChevronDown, Users, ClipboardList, Calendar, LayoutDashboard
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { Class, Institute } from "@/lib/db";
 import { ClassDashboard } from "./ClassDashboard";
-import { ClassStudents } from "./ClassStudents";
-import { ClassTasks } from "./ClassTasks";
-import { ClassAttendance } from "./ClassAttendance";
-import { ClassSchedule } from "./ClassSchedule";
-import { ClassBehaviour } from "./ClassBehaviour";
-import { ClassAnalytics } from "./ClassAnalytics";
-import { SeatingChart } from "./SeatingChart";
-import { MarksSheet } from "./MarksSheet";
+
+const ClassStudents = lazy(() => import("./ClassStudents").then((m) => ({ default: m.ClassStudents })));
+const ClassTasks = lazy(() => import("./ClassTasks").then((m) => ({ default: m.ClassTasks })));
+const ClassAttendance = lazy(() => import("./ClassAttendance").then((m) => ({ default: m.ClassAttendance })));
+const ClassSchedule = lazy(() => import("./ClassSchedule").then((m) => ({ default: m.ClassSchedule })));
+const ClassBehaviour = lazy(() => import("./ClassBehaviour").then((m) => ({ default: m.ClassBehaviour })));
+const ClassAnalytics = lazy(() => import("./ClassAnalytics").then((m) => ({ default: m.ClassAnalytics })));
+const SeatingChart = lazy(() => import("./SeatingChart").then((m) => ({ default: m.SeatingChart })));
+const MarksSheet = lazy(() => import("./MarksSheet").then((m) => ({ default: m.MarksSheet })));
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
+import { PageSkeleton } from "@/components/ui/page-skeleton";
 
 interface ClassDetailProps {
   institute: Institute;
@@ -322,15 +324,17 @@ export function ClassDetail({ institute, classData, onBack }: ClassDetailProps) 
 
         <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_290px] items-start">
           <div className="min-w-0">
-            <TabsContent value="dashboard" className="mt-0"><ClassDashboard classId={classData.id} key={`dashboard-${refreshKey}`} /></TabsContent>
-            <TabsContent value="schedule" className="mt-0"><ClassSchedule classId={classData.id} /></TabsContent>
-            <TabsContent value="students" className="mt-0"><ClassStudents classId={classData.id} onDataChange={handleDataChange} /></TabsContent>
-            <TabsContent value="seating" className="mt-0"><SeatingChart classId={classData.id} /></TabsContent>
-            <TabsContent value="attendance" className="mt-0"><ClassAttendance classId={classData.id} /></TabsContent>
-            <TabsContent value="behaviour" className="mt-0"><ClassBehaviour classId={classData.id} /></TabsContent>
-            <TabsContent value="tasks" className="mt-0"><ClassTasks classId={classData.id} onDataChange={handleDataChange} /></TabsContent>
-            <TabsContent value="marks" className="mt-0"><MarksSheet classId={classData.id} /></TabsContent>
-            <TabsContent value="analytics" className="mt-0"><ClassAnalytics classId={classData.id} initialStudentId={urlStudentId || undefined} /></TabsContent>
+            <Suspense fallback={<PageSkeleton />}>
+              <TabsContent value="dashboard" className="mt-0"><ClassDashboard classId={classData.id} key={`dashboard-${refreshKey}`} /></TabsContent>
+              <TabsContent value="schedule" className="mt-0"><ClassSchedule classId={classData.id} /></TabsContent>
+              <TabsContent value="students" className="mt-0"><ClassStudents classId={classData.id} onDataChange={handleDataChange} /></TabsContent>
+              <TabsContent value="seating" className="mt-0"><SeatingChart classId={classData.id} /></TabsContent>
+              <TabsContent value="attendance" className="mt-0"><ClassAttendance classId={classData.id} /></TabsContent>
+              <TabsContent value="behaviour" className="mt-0"><ClassBehaviour classId={classData.id} /></TabsContent>
+              <TabsContent value="tasks" className="mt-0"><ClassTasks classId={classData.id} onDataChange={handleDataChange} /></TabsContent>
+              <TabsContent value="marks" className="mt-0"><MarksSheet classId={classData.id} /></TabsContent>
+              <TabsContent value="analytics" className="mt-0"><ClassAnalytics classId={classData.id} initialStudentId={urlStudentId || undefined} /></TabsContent>
+            </Suspense>
           </div>
 
           <EditorialGuidePanel

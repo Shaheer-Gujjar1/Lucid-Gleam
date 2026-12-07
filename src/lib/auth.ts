@@ -86,15 +86,71 @@ export function buildAuthProfile(user: User): AuthProfile | null {
   };
 }
 
+const SIGNIN_ATTEMPTS_KEY = "markme-signin-rate-limit";
+const MAX_SIGNIN_ATTEMPTS = 5;
+const SIGNIN_WINDOW_MS = 60_000;
+const SIGNIN_COOLDOWN_MS = 30_000;
+
+interface RateLimitState {
+  timestamps: number[];
+  blockedUntil: number;
+}
+
+function readRateLimitState(): RateLimitState {
+  try {
+    const raw = sessionStorage.getItem(SIGNIN_ATTEMPTS_KEY);
+    if (!raw) return { timestamps: [], blockedUntil: 0 };
+    const parsed = JSON.parse(raw) as Partial<RateLimitState>;
+    return {
+      timestamps: Array.isArray(parsed.timestamps) ? parsed.timestamps : [],
+      blockedUntil: typeof parsed.blockedUntil === "number" ? parsed.blockedUntil : 0,
+    };
+  } catch {
+    return { timestamps: [], blockedUntil: 0 };
+  }
+}
+
+function recordFailedSignInAttempt(): void {
+  const now = Date.now();
+  const state = readRateLimitState();
+  const recent = state.timestamps.filter((t) => now - t < SIGNIN_WINDOW_MS);
+  recent.push(now);
+  const blockedUntil = recent.length >= MAX_SIGNIN_ATTEMPTS ? now + SIGNIN_COOLDOWN_MS : 0;
+  try {
+    sessionStorage.setItem(SIGNIN_ATTEMPTS_KEY, JSON.stringify({ timestamps: recent, blockedUntil }));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function clearRateLimitState(): void {
+  try {
+    sessionStorage.removeItem(SIGNIN_ATTEMPTS_KEY);
+  } catch {
+    // Ignore
+  }
+}
+
 export async function signInWithGoogleUOL(): Promise<AuthProfile | null> {
+  const now = Date.now();
+  const rateState = readRateLimitState();
+  if (rateState.blockedUntil > now) {
+    const waitSec = Math.ceil((rateState.blockedUntil - now) / 1000);
+    throw new Error(`Too many sign-in attempts. Please wait ${waitSec}s and try again.`);
+  }
+
   let result;
   try {
     result = await signInWithPopup(auth, googleProvider);
   } catch (err) {
+    recordFailedSignInAttempt();
     const code =
       typeof err === "object" && err !== null && "code" in err
         ? String((err as { code?: string }).code)
         : "";
+    if (code === "auth/too-many-requests") {
+      throw new Error("Too many sign-in attempts. Please wait a minute and try again.");
+    }
     if (
       code === "auth/popup-blocked" ||
       code === "auth/operation-not-supported-in-this-environment"
@@ -113,6 +169,7 @@ export async function signInWithGoogleUOL(): Promise<AuthProfile | null> {
 
   const profile = buildAuthProfile(result.user);
   if (!profile) {
+    recordFailedSignInAttempt();
     try {
       // Remove unauthorized user record from Firebase Auth immediately
       await deleteUser(result.user);
@@ -123,6 +180,7 @@ export async function signInWithGoogleUOL(): Promise<AuthProfile | null> {
       "Access restricted. Please sign in with your @uol.edu.pk or @*.uol.edu.pk Google account."
     );
   }
+  clearRateLimitState();
   return profile;
 }
 
@@ -159,6 +217,7 @@ export const DEMO_PROFILES: Record<UserRole, AuthProfile> = {
 };
 
 export function getDemoProfile(): AuthProfile | null {
+  if (!import.meta.env.DEV) return null;
   try {
     const role = sessionStorage.getItem(DEMO_STORAGE_KEY) as UserRole | null;
     return role && DEMO_PROFILES[role] ? DEMO_PROFILES[role] : null;
@@ -168,6 +227,9 @@ export function getDemoProfile(): AuthProfile | null {
 }
 
 export function signInAsDemo(role: UserRole): AuthProfile {
+  if (!import.meta.env.DEV) {
+    throw new Error("Demo login is disabled in production.");
+  }
   try {
     sessionStorage.setItem(DEMO_STORAGE_KEY, role);
   } catch {

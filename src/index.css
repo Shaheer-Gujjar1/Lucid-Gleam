@@ -459,6 +459,12 @@ All colors MUST be HSL.
   object-fit: cover !important;
 }
 
+/* Below-the-fold lazy rendering optimization for long lists/cards */
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: 0 160px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

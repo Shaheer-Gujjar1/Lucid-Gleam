@@ -56,6 +56,7 @@ export interface JoinRequest {
   studentPhoto?: string;
   rollNumber?: string;
   status: "pending" | "approved" | "rejected" | "kicked";
+  token?: string;
   createdAt: number;
 }
 
@@ -224,6 +225,7 @@ export async function consumeAndSendJoinRequest(params: {
           ...(studentPhoto ? { studentPhoto } : {}),
           ...(rollNumber?.trim() ? { rollNumber: rollNumber.trim() } : {}),
           status: "pending",
+          token,
           createdAt: now,
         };
         tx.update(tokenRef, { used: true, usedBy: emailLower });
@@ -498,6 +500,7 @@ export interface AttendanceScan {
   status?: "present" | "late";
   studentName: string;
   studentEmail: string;
+  token?: string;
   createdAt: number;
 }
 
@@ -693,6 +696,7 @@ export async function consumeAttendanceQr(params: {
           status: attendanceStatus,
           studentName: studentName.trim(),
           studentEmail: emailLower,
+          token,
           createdAt: now,
         };
         tx.update(tokenRef, { used: true, usedBy: emailLower });
@@ -764,6 +768,7 @@ export async function consumeAttendanceQr(params: {
     ),
     studentName: studentName.trim(),
     studentEmail: emailLower,
+    token,
     createdAt: now,
   };
 

@@ -7,6 +7,9 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AppLayout } from "./components/layout/AppLayout";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { startOfflineSyncListener } from "./lib/offlineSyncQueue";
+import { OfflineBanner } from "./components/OfflineBanner";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import { PageSkeleton } from "./components/ui/page-skeleton";
 
 // Lazy load page components for code-splitting
 const LoginPage = lazy(() => import("./pages/LoginPage"));
@@ -24,8 +27,8 @@ const NotFound = lazy(() => import("./pages/NotFound"));
 const queryClient = new QueryClient();
 
 const PageLoader = () => (
-  <div className="flex h-64 items-center justify-center">
-    <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+  <div className="max-w-[1320px] mx-auto px-4 sm:px-10 py-6">
+    <PageSkeleton />
   </div>
 );
 
@@ -79,6 +82,9 @@ function AppRoutes() {
               <Route path="/class/:classId" element={<StudentClassPage />} />
               <Route path="/join" element={<JoinClassPage />} />
               <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/institute/*" element={<Navigate to="/" replace />} />
+              <Route path="/files" element={<Navigate to="/" replace />} />
+              <Route path="/reminders" element={<Navigate to="/" replace />} />
               <Route path="/robots.txt" element={<NotFound />} />
               <Route path="/sitemap.xml" element={<NotFound />} />
               <Route path="*" element={<NotFound />} />
@@ -91,6 +97,8 @@ function AppRoutes() {
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/files" element={<FilesPage />} />
               <Route path="/reminders" element={<RemindersPage />} />
+              <Route path="/class/*" element={<Navigate to="/" replace />} />
+              <Route path="/join" element={<Navigate to="/" replace />} />
               <Route path="/robots.txt" element={<NotFound />} />
               <Route path="/sitemap.xml" element={<NotFound />} />
             </>
@@ -109,17 +117,20 @@ const App = () => {
   }, []);
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <Toaster />
-        <Sonner />
-        <AuthProvider>
-          <BrowserRouter>
-            <AppRoutes />
-          </BrowserRouter>
-        </AuthProvider>
-      </TooltipProvider>
-    </QueryClientProvider>
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <OfflineBanner />
+          <Toaster />
+          <Sonner />
+          <AuthProvider>
+            <BrowserRouter>
+              <AppRoutes />
+            </BrowserRouter>
+          </AuthProvider>
+        </TooltipProvider>
+      </QueryClientProvider>
+    </ErrorBoundary>
   );
 };
 

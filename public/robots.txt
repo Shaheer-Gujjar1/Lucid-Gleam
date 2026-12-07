@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
+Disallow: /join
 
-Sitemap: /sitemap.xml
+Sitemap: https://m-arkme.netlify.app/sitemap.xml

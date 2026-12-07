@@ -6,18 +6,14 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { UserAvatar } from "@/components/ui/user-avatar";
+import { PageSkeleton } from "@/components/ui/page-skeleton";
+import { LoadMoreBar } from "@/components/ui/load-more-bar";
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -93,6 +89,7 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
   const [blacklistReason, setBlacklistReason] = useState("");
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [visibleCount, setVisibleCount] = useState(20);
   const [isQrDialogOpen, setIsQrDialogOpen] = useState(false);
   const [activeQr, setActiveQr] = useState<QrJoinToken | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(QR_EXPIRY_SECONDS);
@@ -327,11 +324,7 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
     : "";
 
   if (loading) {
-    return (
-      <div className="flex h-64 items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-      </div>
-    );
+    return <PageSkeleton />;
   }
 
   return (
@@ -470,17 +463,18 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {filteredStudents.map((student) => {
-            const studentBans = blacklists.filter(
-              (b) =>
-                b.active &&
-                b.consumedLectureKeys.length < b.totalLectures &&
-                (b.studentId === student.id ||
-                  (student.email && b.studentEmail.toLowerCase() === student.email.toLowerCase()))
-            );
-            return (
-            <Card key={student.id} className="group hover-lift">
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredStudents.slice(0, visibleCount).map((student) => {
+              const studentBans = blacklists.filter(
+                (b) =>
+                  b.active &&
+                  b.consumedLectureKeys.length < b.totalLectures &&
+                  (b.studentId === student.id ||
+                    (student.email && b.studentEmail.toLowerCase() === student.email.toLowerCase()))
+              );
+              return (
+              <Card key={student.id} className="cv-auto group hover-lift">
               <CardContent className="p-5">
                 <div className="flex items-start gap-3.5">
                   <UserAvatar
@@ -571,18 +565,25 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
             </Card>
             );
           })}
-        </div>
+          </div>
+          <LoadMoreBar
+            visibleCount={Math.min(visibleCount, filteredStudents.length)}
+            totalCount={filteredStudents.length}
+            onShowMore={() => setVisibleCount((c) => c + 20)}
+            itemLabel="students"
+          />
+        </>
       )}
 
       {/* Dynamic Single-Use 40s QR Enrollment Dialog */}
-      <Dialog open={isQrDialogOpen} onOpenChange={setIsQrDialogOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
+      <ResponsiveDialog open={isQrDialogOpen} onOpenChange={setIsQrDialogOpen}>
+        <ResponsiveDialogContent className="sm:max-w-md">
+          <ResponsiveDialogHeader>
+            <ResponsiveDialogTitle className="flex items-center gap-2">
               <QrCode className="h-5 w-5 text-primary" />
               Scan to Join {className}
-            </DialogTitle>
-          </DialogHeader>
+            </ResponsiveDialogTitle>
+          </ResponsiveDialogHeader>
           <div className="flex flex-col items-center space-y-4 py-2">
             <div className="rounded-2xl border border-border bg-white p-5 shadow-xs">
               {joinUrl ? (
@@ -613,8 +614,8 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
               <RefreshCw className="h-3.5 w-3.5" /> Generate New QR
             </Button>
           </div>
-        </DialogContent>
-      </Dialog>
+        </ResponsiveDialogContent>
+      </ResponsiveDialog>
 
       {/* Edit Existing Student Dialog */}
       <ResponsiveDialog

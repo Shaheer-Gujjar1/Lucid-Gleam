@@ -1,12 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap.xml">
   <url>
-    <loc>/</loc>
+    <loc>https://m-arkme.netlify.app/</loc>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>/settings</loc>
+    <loc>https://m-arkme.netlify.app/login</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://m-arkme.netlify.app/settings</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>

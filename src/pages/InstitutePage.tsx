@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ClassList } from "@/components/classes/ClassList";
 import { getInstitute, Institute, Class } from "@/lib/db";
+import { PageSkeleton } from "@/components/ui/page-skeleton";
 
 export default function InstitutePage() {
   const { instituteId } = useParams<{ instituteId: string }>();
@@ -33,11 +34,7 @@ export default function InstitutePage() {
   };
 
   if (loading) {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-      </div>
-    );
+    return <PageSkeleton />;
   }
 
   if (!institute) {

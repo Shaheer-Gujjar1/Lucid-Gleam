@@ -88,41 +88,42 @@ export default function LoginPage() {
                 <ArrowUpRight className="h-4 w-4 opacity-80" />
               </Button>
 
-              {/* TEMP_DEV_DEMO: Remove Demo Account block before production */}
-              <div className="space-y-2.5">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setShowDemoRoles((prev) => !prev)}
-                  className="w-full justify-between text-xs text-muted-foreground"
-                >
-                  <span className="flex items-center gap-2">
-                    <FlaskConical className="h-3.5 w-3.5" />
-                    <span>Demo Account (Dev · Temporary)</span>
-                  </span>
-                  <Badge variant="secondary" className="text-[10px]">DEV</Badge>
-                </Button>
-                {showDemoRoles && (
-                  <div className="grid grid-cols-2 gap-2 pt-1">
-                    {(["teacher", "student"] as UserRole[]).map((role) => (
-                      <Button
-                        key={role}
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        className="capitalize text-xs"
-                        onClick={() => {
-                          signInDemo(role);
-                          toast.success(`Signed in as Demo ${role}`);
-                        }}
-                      >
-                        {role}
-                      </Button>
-                    ))}
-                  </div>
-                )}
-              </div>
+              {import.meta.env.DEV && (
+                <div className="space-y-2.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setShowDemoRoles((prev) => !prev)}
+                    className="w-full justify-between text-xs text-muted-foreground"
+                  >
+                    <span className="flex items-center gap-2">
+                      <FlaskConical className="h-3.5 w-3.5" />
+                      <span>Demo Account (Dev · Temporary)</span>
+                    </span>
+                    <Badge variant="secondary" className="text-[10px]">DEV</Badge>
+                  </Button>
+                  {showDemoRoles && (
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      {(["teacher", "student"] as UserRole[]).map((role) => (
+                        <Button
+                          key={role}
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          className="capitalize text-xs"
+                          onClick={() => {
+                            signInDemo(role);
+                            toast.success(`Signed in as Demo ${role}`);
+                          }}
+                        >
+                          {role}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </CardContent>
           </Card>
 

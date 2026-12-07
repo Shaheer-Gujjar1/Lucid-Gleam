@@ -4,12 +4,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
+import { PageSkeleton } from "@/components/ui/page-skeleton";
+import { LoadMoreBar } from "@/components/ui/load-more-bar";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  ResponsiveDialog,
+  ResponsiveDialogContent,
+  ResponsiveDialogHeader,
+  ResponsiveDialogTitle,
+} from "@/components/ui/responsive-dialog";
 import {
   Table,
   TableBody,
@@ -78,6 +80,7 @@ export function ClassAttendance({ classId }: ClassAttendanceProps) {
   const [scans, setScans] = useState<AttendanceScan[]>([]);
   const [loading, setLoading] = useState(true);
   const [studentSearch, setStudentSearch] = useState("");
+  const [visibleCount, setVisibleCount] = useState(20);
 
   const [isQrDialogOpen, setIsQrDialogOpen] = useState(false);
   const [activeQr, setActiveQr] = useState<AttendanceQrToken | null>(null);
@@ -314,11 +317,7 @@ export function ClassAttendance({ classId }: ClassAttendanceProps) {
   const awaitingCount = Math.max(0, students.length - presentCount);
 
   if (loading) {
-    return (
-      <div className="flex h-64 items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-      </div>
-    );
+    return <PageSkeleton variant="list" />;
   }
 
   if (!hasSchedule) {
@@ -453,12 +452,12 @@ export function ClassAttendance({ classId }: ClassAttendanceProps) {
                 </div>
               </div>
               <div className="md:hidden divide-y divide-border/60">
-                {filteredStudents.map((student) => {
+                {filteredStudents.slice(0, visibleCount).map((student) => {
                   const status = attendanceMap[student.id];
                   const isBlacklistedAbsent = blacklistedAbsentMap[student.id];
                   const displayName = getStudentDisplayName(student, duplicateNameIds);
                   return (
-                    <div key={student.id} className="flex items-center justify-between gap-3 py-3">
+                    <div key={student.id} className="cv-auto flex items-center justify-between gap-3 py-3">
                       <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sidebar text-primary font-mono text-xs font-bold">
                           {getMonogram(displayName)}
@@ -507,7 +506,7 @@ export function ClassAttendance({ classId }: ClassAttendanceProps) {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {filteredStudents.map((student) => {
+                    {filteredStudents.slice(0, visibleCount).map((student) => {
                       const status = attendanceMap[student.id];
                       const isBlacklistedAbsent = blacklistedAbsentMap[student.id];
                       return (
@@ -543,6 +542,12 @@ export function ClassAttendance({ classId }: ClassAttendanceProps) {
                   </TableBody>
                 </Table>
               </div>
+              <LoadMoreBar
+                visibleCount={Math.min(visibleCount, filteredStudents.length)}
+                totalCount={filteredStudents.length}
+                onShowMore={() => setVisibleCount((c) => c + 20)}
+                itemLabel="students"
+              />
             </>
           )}
           {scans.length > 0 && (
@@ -554,14 +559,14 @@ export function ClassAttendance({ classId }: ClassAttendanceProps) {
       </Card>
 
       {/* Dynamic 40s Single-Use Attendance QR Modal */}
-      <Dialog open={isQrDialogOpen} onOpenChange={setIsQrDialogOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
+      <ResponsiveDialog open={isQrDialogOpen} onOpenChange={setIsQrDialogOpen}>
+        <ResponsiveDialogContent className="sm:max-w-md">
+          <ResponsiveDialogHeader>
+            <ResponsiveDialogTitle className="flex items-center gap-2">
               <QrCode className="h-5 w-5 text-primary" />
               Attendance QR · Lecture {String(selectedLecture).padStart(2, "0")}
-            </DialogTitle>
-          </DialogHeader>
+            </ResponsiveDialogTitle>
+          </ResponsiveDialogHeader>
           <div className="flex flex-col items-center space-y-4 py-2">
             <div className="rounded-2xl border border-border bg-white p-5 shadow-xs">
               {qrUrl ? (
@@ -592,8 +597,8 @@ export function ClassAttendance({ classId }: ClassAttendanceProps) {
               <RefreshCw className="h-3.5 w-3.5" /> Generate New QR
             </Button>
           </div>
-        </DialogContent>
-      </Dialog>
+        </ResponsiveDialogContent>
+      </ResponsiveDialog>
       {/* Mobile Floating QR Attendance FAB */}
       <Button
         type="button"

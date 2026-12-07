@@ -5,6 +5,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import { PageSkeleton } from "@/components/ui/page-skeleton";
+import { LoadMoreBar } from "@/components/ui/load-more-bar";
 import {
   Dialog,
   DialogContent,
@@ -124,6 +126,7 @@ export default function FilesPage() {
   const [filterInstitute, setFilterInstitute] = useState<string>("");
   const [filterClass, setFilterClass] = useState<string>("");
   const [filterStudent, setFilterStudent] = useState<string>("");
+  const [visibleCount, setVisibleCount] = useState(20);
 
   // Tagging data
   const [institutes, setInstitutes] = useState<Institute[]>([]);
@@ -307,11 +310,7 @@ export default function FilesPage() {
   const hasActiveFilters = searchQuery || filterInstitute || filterClass || filterStudent;
 
   if (loading) {
-    return (
-      <div className="flex h-64 items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-      </div>
-    );
+    return <PageSkeleton />;
   }
 
   return (
@@ -444,12 +443,13 @@ export default function FilesPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {filteredFiles.map((file) => {
-            const FileIcon = getFileIcon(file.type);
-            const tags = getTagLabels(file);
-            return (
-              <Card key={file.id} className="group border border-border/30 bg-card/60 backdrop-blur-xl shadow-lg shadow-primary/5 hover:shadow-xl hover:bg-card/80 transition-all duration-300">
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredFiles.slice(0, visibleCount).map((file) => {
+              const FileIcon = getFileIcon(file.type);
+              const tags = getTagLabels(file);
+              return (
+                <Card key={file.id} className="cv-auto group border border-border/30 bg-card/60 backdrop-blur-xl shadow-lg shadow-primary/5 hover:shadow-xl hover:bg-card/80 transition-all duration-300">
                 <CardContent className="p-4">
                   <div className="flex items-start gap-3">
                     <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-muted shrink-0">
@@ -515,7 +515,14 @@ export default function FilesPage() {
               </Card>
             );
           })}
-        </div>
+          </div>
+          <LoadMoreBar
+            visibleCount={Math.min(visibleCount, filteredFiles.length)}
+            totalCount={filteredFiles.length}
+            onShowMore={() => setVisibleCount((c) => c + 20)}
+            itemLabel="files"
+          />
+        </>
       )}
 
       {/* Upload Dialog */}
@@ -678,6 +685,8 @@ export default function FilesPage() {
               <img
                 src={URL.createObjectURL(previewFile.data)}
                 alt={previewFile.name}
+                loading="lazy"
+                decoding="async"
                 className="max-w-full h-auto rounded-lg object-contain"
               />
             )}

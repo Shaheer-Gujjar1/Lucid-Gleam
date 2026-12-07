@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Users, ClipboardList, GraduationCap, TrendingUp, FileSpreadsheet, Award, AlertTriangle } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { ProgressRing } from "@/components/ui/progress-ring";
+import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { Badge } from "@/components/ui/badge";
 import {
   getStudentsByClass,
@@ -231,11 +232,7 @@ export function ClassDashboard({ classId }: ClassDashboardProps) {
   };
 
   if (loading) {
-    return (
-      <div className="flex h-64 items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-      </div>
-    );
+    return <PageSkeleton />;
   }
 
   const classAvg = calculateAverageScore();

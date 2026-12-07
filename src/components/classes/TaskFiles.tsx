@@ -257,6 +257,8 @@ export function TaskFiles({ taskId, taskTitle, open, onOpenChange }: TaskFilesPr
               <img
                 src={URL.createObjectURL(previewFile.data)}
                 alt={previewFile.name}
+                loading="lazy"
+                decoding="async"
                 className="max-w-full h-auto rounded-lg object-contain"
               />
             )}

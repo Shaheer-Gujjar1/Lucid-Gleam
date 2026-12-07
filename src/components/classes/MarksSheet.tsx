@@ -8,10 +8,20 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose } from "@/components/ui/dialog";
+import {
+  ResponsiveDialog,
+  ResponsiveDialogContent,
+  ResponsiveDialogDescription,
+  ResponsiveDialogFooter,
+  ResponsiveDialogHeader,
+  ResponsiveDialogTitle,
+  ResponsiveDialogTrigger,
+} from "@/components/ui/responsive-dialog";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { ProgressRing } from "@/components/ui/progress-ring";
+import { PageSkeleton } from "@/components/ui/page-skeleton";
+import { LoadMoreBar } from "@/components/ui/load-more-bar";
 import { Plus, Settings, Trash2, Save, Calculator, FileSpreadsheet, RefreshCw, AlertCircle, Download, FileDown, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -209,6 +219,7 @@ export function MarksSheet({ classId }: MarksSheetProps) {
   const [newColumnType, setNewColumnType] = useState<"auto" | "manual">("auto");
   const [newColumnSource, setNewColumnSource] = useState<MarksColumn["autoSource"]>("assignments");
   const [expandedStudentId, setExpandedStudentId] = useState<string | null>(null);
+  const [visibleCount, setVisibleCount] = useState(20);
 
   useEffect(() => {
     loadData();
@@ -551,11 +562,7 @@ export function MarksSheet({ classId }: MarksSheetProps) {
   };
 
   if (loading) {
-    return (
-      <div className="flex h-64 items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-      </div>
-    );
+    return <PageSkeleton variant="list" />;
   }
 
   if (students.length === 0) {
@@ -635,19 +642,19 @@ export function MarksSheet({ classId }: MarksSheetProps) {
               <SelectItem value="continuous">Continuous Assessment</SelectItem>
             </SelectContent>
           </Select>
-          <Dialog open={showConfigDialog} onOpenChange={setShowConfigDialog}>
-            <DialogTrigger asChild>
+          <ResponsiveDialog open={showConfigDialog} onOpenChange={setShowConfigDialog}>
+            <ResponsiveDialogTrigger>
               <Button variant="outline" size="icon">
                 <Settings className="h-4 w-4" />
               </Button>
-            </DialogTrigger>
-            <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
-              <DialogHeader>
-                <DialogTitle>Configure Marks Sheet</DialogTitle>
-                <DialogDescription>
+            </ResponsiveDialogTrigger>
+            <ResponsiveDialogContent className="sm:max-w-2xl max-h-[80vh] overflow-y-auto">
+              <ResponsiveDialogHeader>
+                <ResponsiveDialogTitle>Configure Marks Sheet</ResponsiveDialogTitle>
+                <ResponsiveDialogDescription>
                   Add, edit, or remove columns for sessional and exam marks
-                </DialogDescription>
-              </DialogHeader>
+                </ResponsiveDialogDescription>
+              </ResponsiveDialogHeader>
               
               <Tabs defaultValue="sessional" className="mt-4">
                 <TabsList className="grid w-full grid-cols-2 h-auto">
@@ -809,16 +816,14 @@ export function MarksSheet({ classId }: MarksSheetProps) {
                 </TabsContent>
               </Tabs>
               
-              <DialogFooter className="mt-4">
-                <DialogClose asChild>
-                  <Button variant="outline">Cancel</Button>
-                </DialogClose>
+              <ResponsiveDialogFooter className="mt-4">
+                <Button variant="outline" onClick={() => setShowConfigDialog(false)}>Cancel</Button>
                 <Button onClick={() => { saveConfig(); setShowConfigDialog(false); }} className="gap-2">
                   <Save className="h-4 w-4" /> Save Configuration
                 </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+              </ResponsiveDialogFooter>
+            </ResponsiveDialogContent>
+          </ResponsiveDialog>
           <Button onClick={() => loadData()} variant="outline" size="icon" title="Refresh data">
             <RefreshCw className="h-4 w-4" />
           </Button>
@@ -844,14 +849,14 @@ export function MarksSheet({ classId }: MarksSheetProps) {
 
       {/* Mobile Expandable Student Marks Cards */}
       <div className="md:hidden space-y-2.5">
-        {students.map((student) => {
+        {students.slice(0, visibleCount).map((student) => {
           const totals = getStudentTotals(student.id);
           const percentage = maxTotal > 0 ? (totals.total / maxTotal) * 100 : 0;
           const gradeInfo = getGradeLabel(percentage);
           const isExpanded = expandedStudentId === student.id;
 
           return (
-            <Card key={student.id} className="overflow-hidden">
+            <Card key={student.id} className="cv-auto overflow-hidden">
               <button
                 type="button"
                 onClick={() => setExpandedStudentId(isExpanded ? null : student.id)}
@@ -930,6 +935,12 @@ export function MarksSheet({ classId }: MarksSheetProps) {
             </Card>
           );
         })}
+        <LoadMoreBar
+          visibleCount={Math.min(visibleCount, students.length)}
+          totalCount={students.length}
+          onShowMore={() => setVisibleCount((c) => c + 20)}
+          itemLabel="students"
+        />
       </div>
 
       {/* Desktop Marks Table */}

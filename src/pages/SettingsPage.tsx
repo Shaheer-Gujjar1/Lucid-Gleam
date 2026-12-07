@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useDarkMode } from "@/hooks/useDarkMode";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Scale, Database, Settings as SettingsIcon, Moon, Sun, Bell, Layers, CheckCircle2, Clock, Minus, Plus } from "lucide-react";
 import { BackupRestore } from "@/components/classes/BackupRestore";
@@ -20,10 +21,7 @@ export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState("general");
 
   // Settings state with localStorage persistence
-  const [darkMode, setDarkMode] = useState(() => {
-    const saved = localStorage.getItem("darkMode");
-    return saved === "true";
-  });
+  const { isDark: darkMode, setDarkMode } = useDarkMode();
   const [compactView, setCompactView] = useState(() => {
     const saved = localStorage.getItem("compactView");
     return saved === "true";
@@ -42,16 +40,6 @@ export default function SettingsPage() {
   });
   const [excusedAsPresent, setExcusedAsPresentState] = useState(() => getExcusedAsPresent());
   const [lateThresholdPercent, setLateThresholdState] = useState(() => getLateThresholdPercent());
-
-  // Apply dark mode
-  useEffect(() => {
-    if (darkMode) {
-      document.documentElement.classList.add("dark");
-    } else {
-      document.documentElement.classList.remove("dark");
-    }
-    localStorage.setItem("darkMode", String(darkMode));
-  }, [darkMode]);
 
   // Apply compact view
   useEffect(() => {

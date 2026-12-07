@@ -1,7 +1,9 @@
 {
-  "name": "Mark Me",
+  "id": "/",
+  "name": "Mark Me — Smart Classroom & Attendance",
   "short_name": "Mark Me",
-  "description": "Mark Me by Lumen Lab — Smart QR attendance, grading, behaviour tracking, and student portal.",
+  "description": "Mark Me by Lumen Lab — Smart 40-second QR attendance, grading, behaviour tracking, and student portal.",
+  "categories": ["education", "productivity"],
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

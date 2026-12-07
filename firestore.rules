@@ -6,61 +6,188 @@ service cloud.firestore {
       return request.auth != null && request.auth.token.email != null;
     }
 
-    function isTeacher() {
-      return isSignedIn() && request.auth.token.email.matches('.*@teacher\\.uol\\.edu\\.pk$');
-    }
-
-    function isStudent() {
-      return isSignedIn() && request.auth.token.email.matches('.*@student\\.uol\\.edu\\.pk$');
+    function email() {
+      return request.auth.token.email.lower();
     }
 
     function isUOLMember() {
-      return isTeacher() || isStudent();
+      return isSignedIn() && email().matches('.*@([a-z0-9-]+\\.)?uol\\.edu\\.pk$');
     }
 
-    // TEMP_DEV_DEMO: Open for dev/demo account testing. Before production, restore isUOLMember() / isTeacher() / isStudent() checks.
+    function isStudent() {
+      return isUOLMember() && email().matches('.*@[^@]*student[^@]*\\.uol\\.edu\\.pk$');
+    }
+
+    function isTeacher() {
+      return isUOLMember() && !isStudent();
+    }
+
+    function isValidString(val, maxLen) {
+      return val is string && val.size() > 0 && val.size() <= maxLen;
+    }
+
+    // 40-second Single-Use Enrollment QR Tokens:
+    // - Only teachers can list/create/delete tokens (prevents token enumeration/theft).
+    // - Students can only `get` a specific token doc by its scanned UUID and atomically mark it used once.
     match /qrJoinTokens/{tokenId} {
-      allow read, write: if true;
+      allow get: if isUOLMember();
+      allow list, delete: if isTeacher();
+      allow create: if isTeacher() &&
+        isValidString(request.resource.data.classId, 120) &&
+        request.resource.data.used == false &&
+        request.resource.data.expiresAt is int;
+      allow update: if isTeacher() || (
+        isStudent() &&
+        resource.data.used == false &&
+        resource.data.expiresAt is int &&
+        request.time.toMillis() <= resource.data.expiresAt + 15000 &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used', 'usedBy']) &&
+        request.resource.data.used == true &&
+        request.resource.data.usedBy == email()
+      );
     }
 
+    // Join Requests:
+    // - Students can read only their own requests and create `pending` requests with a consumed join token.
+    // - Only teachers can approve, reject, kick, or delete requests.
     match /joinRequests/{requestId} {
-      allow read, write: if true;
+      allow read: if isTeacher() || (isStudent() && resource.data.studentEmail == email());
+      allow create: if isTeacher() || (
+        isStudent() &&
+        requestId == request.resource.data.classId + '_' + email() &&
+        request.resource.data.studentEmail == email() &&
+        isValidString(request.resource.data.studentName, 100) &&
+        request.resource.data.status == 'pending' &&
+        isValidString(request.resource.data.classId, 120) &&
+        request.resource.data.token is string &&
+        exists(/databases/$(database)/documents/qrJoinTokens/$(request.resource.data.token)) &&
+        getAfter(/databases/$(database)/documents/qrJoinTokens/$(request.resource.data.token)).data.classId == request.resource.data.classId &&
+        getAfter(/databases/$(database)/documents/qrJoinTokens/$(request.resource.data.token)).data.used == true &&
+        getAfter(/databases/$(database)/documents/qrJoinTokens/$(request.resource.data.token)).data.usedBy == email()
+      );
+      allow update: if isTeacher() &&
+        request.resource.data.status in ['pending', 'approved', 'rejected', 'kicked'];
+      allow delete: if isTeacher();
     }
 
+    // 40-second Single-Use Attendance QR Tokens:
+    // - Only teachers can list/create/delete tokens (students cannot scrape live QR tokens).
+    // - Students can only `get` by exact scanned UUID and atomically consume an unexpired token once.
     match /qrAttendanceTokens/{tokenId} {
-      allow read, write: if true;
+      allow get: if isUOLMember();
+      allow list, delete: if isTeacher();
+      allow create: if isTeacher() &&
+        isValidString(request.resource.data.classId, 120) &&
+        request.resource.data.lectureNumber is int &&
+        request.resource.data.lectureNumber >= 1 &&
+        request.resource.data.lectureNumber <= 50 &&
+        request.resource.data.used == false &&
+        request.resource.data.expiresAt is int;
+      allow update: if isTeacher() || (
+        isStudent() &&
+        resource.data.used == false &&
+        resource.data.expiresAt is int &&
+        request.time.toMillis() <= resource.data.expiresAt + 15000 &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used', 'usedBy']) &&
+        request.resource.data.used == true &&
+        request.resource.data.usedBy == email()
+      );
     }
 
+    // Attendance Scans:
+    // - Students can read only their own scans and create a scan ONLY in the same transaction
+    //   that consumes a genuine teacher-issued attendance QR token for that exact lecture.
+    // - Only teachers can modify or delete attendance records.
     match /attendanceScans/{scanId} {
-      allow read, write: if true;
+      allow read: if isTeacher() || (isStudent() && resource.data.studentEmail == email());
+      allow create: if isTeacher() || (
+        isStudent() &&
+        scanId == request.resource.data.classId + '_' + request.resource.data.date + '_' + string(request.resource.data.lectureNumber) + '_' + email() &&
+        request.resource.data.studentEmail == email() &&
+        isValidString(request.resource.data.studentName, 100) &&
+        request.resource.data.lectureNumber is int &&
+        request.resource.data.lectureNumber >= 1 &&
+        request.resource.data.lectureNumber <= 50 &&
+        request.resource.data.status in ['present', 'late'] &&
+        request.resource.data.token is string &&
+        exists(/databases/$(database)/documents/qrAttendanceTokens/$(request.resource.data.token)) &&
+        getAfter(/databases/$(database)/documents/qrAttendanceTokens/$(request.resource.data.token)).data.classId == request.resource.data.classId &&
+        getAfter(/databases/$(database)/documents/qrAttendanceTokens/$(request.resource.data.token)).data.date == request.resource.data.date &&
+        getAfter(/databases/$(database)/documents/qrAttendanceTokens/$(request.resource.data.token)).data.lectureNumber == request.resource.data.lectureNumber &&
+        getAfter(/databases/$(database)/documents/qrAttendanceTokens/$(request.resource.data.token)).data.used == true &&
+        getAfter(/databases/$(database)/documents/qrAttendanceTokens/$(request.resource.data.token)).data.usedBy == email()
+      );
+      allow update, delete: if isTeacher();
     }
 
-    match /studentNotifications/{notifId} {
-      allow read, write: if true;
-    }
-
+    // Subject Blacklists:
+    // - Students can only read their own bans and increment consumedLectureKeys (+1) when blocked.
+    // - Only teachers can create, lift, or delete bans.
     match /studentBlacklists/{blacklistId} {
-      allow read, write: if true;
+      allow read: if isTeacher() || (isStudent() && resource.data.studentEmail == email());
+      allow create: if isTeacher() &&
+        request.resource.data.totalLectures is int &&
+        request.resource.data.totalLectures >= 1 &&
+        request.resource.data.totalLectures <= 4;
+      allow delete: if isTeacher();
+      allow update: if isTeacher() || (
+        isStudent() &&
+        resource.data.studentEmail == email() &&
+        resource.data.active == true &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['consumedLectureKeys', 'active']) &&
+        request.resource.data.consumedLectureKeys.size() == resource.data.consumedLectureKeys.size() + 1 &&
+        request.resource.data.active == (request.resource.data.consumedLectureKeys.size() < resource.data.totalLectures)
+      );
     }
 
-    match /syncedTasks/{taskId} {
-      allow read, write: if true;
-    }
-
+    // Student-scoped read-only academic records (Teacher-only validated writes)
     match /syncedGrades/{gradeId} {
-      allow read, write: if true;
+      allow read: if isTeacher() || (isStudent() && resource.data.studentEmail == email());
+      allow create, update: if isTeacher() &&
+        request.resource.data.score is number &&
+        request.resource.data.score >= 0 &&
+        request.resource.data.score <= 1000 &&
+        isValidString(request.resource.data.classId, 120) &&
+        isValidString(request.resource.data.taskId, 120);
+      allow delete: if isTeacher();
     }
 
     match /syncedBehaviour/{entryId} {
-      allow read, write: if true;
+      allow read: if isTeacher() || (isStudent() && resource.data.studentEmail == email());
+      allow create, update: if isTeacher() &&
+        request.resource.data.rating in ['excellent', 'good', 'satisfactory', 'needs_improvement', 'poor'] &&
+        request.resource.data.delta is number &&
+        request.resource.data.delta >= -5 &&
+        request.resource.data.delta <= 2;
+      allow delete: if isTeacher();
+    }
+
+    // Shared class metadata/tasks/notices/visibility (Authenticated UOL read, Teacher-only validated writes)
+    match /studentNotifications/{notifId} {
+      allow read: if isUOLMember();
+      allow create, update: if isTeacher() && isValidString(request.resource.data.title, 160);
+      allow delete: if isTeacher();
+    }
+
+    match /syncedTasks/{taskId} {
+      allow read: if isUOLMember();
+      allow create, update: if isTeacher() &&
+        isValidString(request.resource.data.title, 150) &&
+        request.resource.data.maxScore is number &&
+        request.resource.data.maxScore > 0 &&
+        request.resource.data.maxScore <= 100;
+      allow delete: if isTeacher();
     }
 
     match /behaviourVisibility/{classId} {
-      allow read, write: if true;
+      allow read: if isUOLMember();
+      allow write: if isTeacher();
     }
 
     match /syncedClasses/{classId} {
-      allow read, write: if true;
+      allow read: if isUOLMember();
+      allow create, update: if isTeacher() && isValidString(request.resource.data.name, 150);
+      allow delete: if isTeacher();
     }
 
     // Deny all other collections by default

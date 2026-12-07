@@ -18,9 +18,19 @@ export default function JoinClassPage() {
   const navigate = useNavigate();
   const { profile } = useAuth();
 
-  const qrType = searchParams.get("type") === "attendance" ? "attendance" : "enroll";
-  const classId = searchParams.get("classId") || "";
-  const token = searchParams.get("token") || "";
+  const [qrParams] = useState(() => ({
+    qrType: searchParams.get("type") === "attendance" ? ("attendance" as const) : ("enroll" as const),
+    classId: searchParams.get("classId") || "",
+    token: searchParams.get("token") || "",
+  }));
+  const { qrType, classId, token } = qrParams;
+
+  // Scrub single-use QR token and classId from browser URL bar/history immediately
+  useEffect(() => {
+    if (window.location.search) {
+      window.history.replaceState({}, "", "/join");
+    }
+  }, []);
 
   const extractedSapId = extractStudentSapId(profile?.email);
   const [rollNumber, setRollNumber] = useState(() => extractedSapId ?? "");

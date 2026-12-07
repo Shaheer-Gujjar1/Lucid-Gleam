@@ -4,6 +4,7 @@ import { Outlet, useNavigate, useLocation } from "react-router-dom";
 import { GraduationCap, Bell, Search, User, AlertTriangle, Clock, Calendar, CheckCheck, Menu, Ban, Home, FolderOpen, Settings as SettingsIcon, QrCode, ArrowLeft } from "lucide-react";
 import { QrScannerDialog } from "@/components/QrScannerDialog";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useDarkMode } from "@/hooks/useDarkMode";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import {
   ResponsiveDialog,
@@ -59,14 +60,7 @@ export function AppLayout() {
   const [selectedNotif, setSelectedNotif] = useState<NotificationItem | null>(null);
   const sessionStartedAtRef = useRef<number>(Date.now());
   const seenNotifIdsRef = useRef<Set<string>>(new Set());
-  const [isDark, setIsDark] = useState(() => document.documentElement.classList.contains("dark"));
-
-  const toggleTheme = () => {
-    const next = !isDark;
-    setIsDark(next);
-    document.documentElement.classList.toggle("dark", next);
-    localStorage.setItem("darkMode", String(next));
-  };
+  const { isDark, toggleDarkMode: toggleTheme } = useDarkMode();
 
   useEffect(() => {
     setDismissedIds(getDismissedNotifications());
