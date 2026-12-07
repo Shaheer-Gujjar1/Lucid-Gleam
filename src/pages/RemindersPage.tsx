@@ -129,8 +129,35 @@ export default function RemindersPage() {
 
   return (
     <div className="space-y-5 sm:space-y-8">
+      {/* Mobile Deep Forest Deadlines Hero Summary Card */}
+      <div className="md:hidden relative overflow-hidden rounded-[24px] bg-sidebar text-sidebar-foreground p-5 border border-sidebar-border shadow-lg">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-primary/15 blur-2xl" />
+        <div className="relative">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">
+            Deadlines &amp; Alerts
+          </p>
+          <h1 className="font-display text-xl font-extrabold tracking-tight mt-0.5">
+            {reminders.length} Active {reminders.length === 1 ? "Reminder" : "Reminders"}
+          </h1>
+          <div className="mt-3.5 grid grid-cols-3 gap-2">
+            <div className="rounded-2xl bg-sidebar-accent/70 border border-sidebar-border px-2.5 py-2 text-center">
+              <p className="font-mono text-sm font-bold text-destructive tabular-nums">{overdueReminders.length}</p>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">Overdue</p>
+            </div>
+            <div className="rounded-2xl bg-sidebar-accent/70 border border-sidebar-border px-2.5 py-2 text-center">
+              <p className="font-mono text-sm font-bold text-primary tabular-nums">{todayReminders.length}</p>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">Today</p>
+            </div>
+            <div className="rounded-2xl bg-sidebar-accent/70 border border-sidebar-border px-2.5 py-2 text-center">
+              <p className="font-mono text-sm font-bold text-sidebar-foreground tabular-nums">{upcomingReminders.length}</p>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">Upcoming</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between pb-3 sm:pb-4 border-b border-border">
-        <div className="flex items-start gap-3">
+        <div className="hidden md:flex items-start gap-3">
           <Button
             variant="ghost"
             size="icon"

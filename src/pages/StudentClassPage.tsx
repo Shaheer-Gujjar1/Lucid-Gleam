@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/responsive-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ProgressRing } from "@/components/ui/progress-ring";
 import { EditorialGuidePanel } from "@/components/ui/EditorialGuidePanel";
 import { QrScannerDialog } from "@/components/QrScannerDialog";
 import { useAuth } from "@/contexts/AuthContext";
@@ -668,7 +669,7 @@ export default function StudentClassPage() {
 
   return (
     <div className="space-y-5 sm:space-y-8">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between pb-3 sm:pb-4 border-b border-border">
+      <div className="hidden md:flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between pb-4 border-b border-border">
         <div className="space-y-1.5">
           <Button
             variant="ghost"
@@ -733,8 +734,56 @@ export default function StudentClassPage() {
             </div>
           )}
 
-          {/* 2x2 Mobile KPI Grid / 4-col Desktop */}
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
+          {/* Mobile Deep Forest Hero Summary Card */}
+          <div className="md:hidden relative overflow-hidden rounded-[24px] bg-sidebar text-sidebar-foreground p-5 border border-sidebar-border shadow-lg">
+            <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-primary/15 blur-2xl" />
+            <div className="relative mb-3 pb-3 border-b border-sidebar-border/80 flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h1 className="font-display text-lg font-extrabold tracking-tight truncate">
+                  {syncedClassMeta?.name ?? classData.name}
+                </h1>
+                {(() => {
+                  const teacherName = syncedClassMeta?.teacherName ?? classData.teacherName;
+                  return teacherName && !isSapId(teacherName) ? (
+                    <p className="text-[11px] text-sidebar-foreground/70 truncate">
+                      Teacher: {teacherName}
+                    </p>
+                  ) : null;
+                })()}
+              </div>
+              {(syncedClassMeta?.subject ?? classData.subject) && (
+                <span className="shrink-0 rounded-full bg-primary/20 border border-primary/30 px-2.5 py-0.5 text-[10px] font-semibold text-primary">
+                  {syncedClassMeta?.subject ?? classData.subject}
+                </span>
+              )}
+            </div>
+            <div className="relative flex items-center gap-4">
+              <ProgressRing value={attendanceRate} size={88} strokeWidth={8} label="ATT" />
+              <div className="min-w-0 flex-1 space-y-2.5">
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="rounded-xl bg-white/10 px-2.5 py-1.5">
+                    <p className="text-[10px] uppercase tracking-wider text-white/65">Behaviour</p>
+                    <p className="font-mono text-sm font-bold text-primary tabular-nums">
+                      {behaviourPoints}/{BASE_BEHAVIOUR_POINTS}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-white/10 px-2.5 py-1.5">
+                    <p className="text-[10px] uppercase tracking-wider text-white/65">Avg Grade</p>
+                    <p className="font-mono text-sm font-bold text-white tabular-nums">
+                      {avgGradePct !== null ? `${avgGradePct}%` : "—"}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between text-xs text-white/75 font-mono tabular-nums px-0.5">
+                  <span>Tasks Graded</span>
+                  <span className="font-bold text-white">{gradedCount}/{totalTasksCount}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Desktop 4-col KPI Grid */}
+          <div className="hidden md:grid grid-cols-4 gap-4">
             <Card>
               <CardHeader className="pb-1.5">
                 <CardTitle className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
@@ -815,7 +864,7 @@ export default function StudentClassPage() {
           <div className="md:hidden">
             <Tabs defaultValue="tasks" className="w-full space-y-3">
               <TabsList
-                className="grid w-full h-auto p-1 rounded-xl bg-muted/80"
+                className="sticky top-[56px] z-20 grid w-full h-auto p-1 rounded-xl bg-muted/90 backdrop-blur-md shadow-xs"
                 style={{ gridTemplateColumns: `repeat(${showBehaviourHistory ? 3 : 2}, minmax(0, 1fr))` }}
               >
                 <TabsTrigger value="tasks" className="rounded-lg text-xs">

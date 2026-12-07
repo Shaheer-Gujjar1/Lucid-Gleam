@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { getAllInstitutes, getClassesByInstitute, Institute, Class } from "@/lib/db";
 import { subscribeToDataChanges } from "@/lib/dataEvents";
 import { useAuth } from "@/contexts/AuthContext";
+import { UserAvatar } from "@/components/ui/user-avatar";
 
 interface AppSidebarProps {
   isDark: boolean;
@@ -107,17 +108,13 @@ export function AppSidebar({ isDark, onToggleTheme, onNavigate, mobile = false }
             </div>
 
             <div className="flex items-center gap-3 pt-1 border-t border-sidebar-border/80">
-              {profile?.photoURL ? (
-                <img
-                  src={profile.photoURL}
-                  alt={profile.displayName}
-                  className="h-10 w-10 rounded-full object-cover shrink-0 ring-2 ring-primary/30"
-                />
-              ) : (
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-bold">
-                  {profile?.initials || "MM"}
-                </div>
-              )}
+              <UserAvatar
+                photoURL={profile?.photoURL}
+                name={profile?.displayName}
+                email={profile?.email}
+                className="h-10 w-10 ring-2 ring-primary/30"
+                textClassName="text-sm"
+              />
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-sidebar-foreground truncate">{profile?.displayName}</p>
                 <p className="text-xs text-sidebar-foreground/65 truncate">{profile?.email}</p>
@@ -334,13 +331,15 @@ export function AppSidebar({ isDark, onToggleTheme, onNavigate, mobile = false }
               aria-label="Open profile menu"
               onMouseEnter={openProfile}
               onMouseLeave={closeProfile}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-primary-foreground text-[11px] font-bold overflow-hidden ring-2 ring-transparent hover:ring-primary/50 transition-all"
+              className="flex h-9 w-9 items-center justify-center rounded-full overflow-hidden ring-2 ring-transparent hover:ring-primary/50 transition-all"
             >
-              {profile?.photoURL ? (
-                <img src={profile.photoURL} alt={profile.displayName} className="h-full w-full object-cover" />
-              ) : (
-                profile?.initials || "MM"
-              )}
+              <UserAvatar
+                photoURL={profile?.photoURL}
+                name={profile?.displayName}
+                email={profile?.email}
+                className="h-9 w-9"
+                textClassName="text-xs"
+              />
             </button>
           </PopoverTrigger>
           <PopoverContent
@@ -351,13 +350,13 @@ export function AppSidebar({ isDark, onToggleTheme, onNavigate, mobile = false }
             className="w-64 p-3 space-y-3"
           >
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-bold overflow-hidden">
-                {profile?.photoURL ? (
-                  <img src={profile.photoURL} alt={profile.displayName} className="h-full w-full object-cover" />
-                ) : (
-                  profile?.initials || "MM"
-                )}
-              </div>
+              <UserAvatar
+                photoURL={profile?.photoURL}
+                name={profile?.displayName}
+                email={profile?.email}
+                className="h-10 w-10"
+                textClassName="text-sm"
+              />
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-foreground truncate">{profile?.displayName}</p>
                 <p className="text-xs text-muted-foreground truncate">{profile?.email}</p>

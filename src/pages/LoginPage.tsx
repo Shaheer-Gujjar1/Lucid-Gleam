@@ -132,8 +132,8 @@ export default function LoginPage() {
             title="Automatic role detection."
             description="Sign in with one click — your role is detected from your UOL email."
             highlights={[
-              `Teacher: @${ALLOWED_DOMAINS.teacher}`,
               `Student: @${ALLOWED_DOMAINS.student}`,
+              "Teacher: any other @*.uol.edu.pk",
               "Single-click Google sign-in.",
             ]}
             footer="Mark Me · UOL Access"

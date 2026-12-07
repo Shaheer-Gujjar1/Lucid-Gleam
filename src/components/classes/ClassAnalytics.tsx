@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Progress } from "@/components/ui/progress";
+import { ProgressRing } from "@/components/ui/progress-ring";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, LineChart, Line, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar, Legend } from "recharts";
 import { getStudentsByClass, getTasksByClass, getAllGrades, getAttendanceByClass, getBehaviourByClass, getClass, Student, Task, Grade, Attendance, Behaviour, BehaviourRating, Class, ClassSubject } from "@/lib/db";
 import { TrendingUp, TrendingDown, Target, Award, Calendar, UserCheck, BookOpen, Users, BarChart3, ArrowUpRight, ArrowDownRight, Minus, Heart, User } from "lucide-react";
@@ -478,22 +479,22 @@ export function ClassAnalytics({ classId, initialStudentId }: ClassAnalyticsProp
   return (
     <div className="space-y-6">
       <Tabs value={reportTab} onValueChange={setReportTab}>
-        <TabsList className="h-auto flex-wrap">
-          <TabsTrigger value="grades" className="gap-2 px-4 py-2">
-            <Award className="h-4 w-4" />
-            <span>Grades</span>
+        <TabsList className="grid grid-cols-4 w-full sm:w-auto sm:inline-flex h-auto p-1 rounded-xl bg-muted/80 sm:bg-muted">
+          <TabsTrigger value="grades" className="gap-1.5 px-2 sm:px-4 py-2 text-xs sm:text-sm rounded-lg">
+            <Award className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+            <span className="truncate">Grades</span>
           </TabsTrigger>
-          <TabsTrigger value="student" className="gap-2 px-4 py-2">
-            <User className="h-4 w-4" />
-            <span>Student</span>
+          <TabsTrigger value="student" className="gap-1.5 px-2 sm:px-4 py-2 text-xs sm:text-sm rounded-lg">
+            <User className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+            <span className="truncate">Student</span>
           </TabsTrigger>
-          <TabsTrigger value="attendance" className="gap-2 px-4 py-2">
-            <Calendar className="h-4 w-4" />
-            <span>Attendance</span>
+          <TabsTrigger value="attendance" className="gap-1.5 px-2 sm:px-4 py-2 text-xs sm:text-sm rounded-lg">
+            <Calendar className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+            <span className="truncate">Attend</span>
           </TabsTrigger>
-          <TabsTrigger value="behaviour" className="gap-2 px-4 py-2">
-            <Heart className="h-4 w-4" />
-            <span>Behaviour</span>
+          <TabsTrigger value="behaviour" className="gap-1.5 px-2 sm:px-4 py-2 text-xs sm:text-sm rounded-lg">
+            <Heart className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+            <span className="truncate">Behav</span>
           </TabsTrigger>
         </TabsList>
 
@@ -525,7 +526,40 @@ export function ClassAnalytics({ classId, initialStudentId }: ClassAnalyticsProp
                 </Select>
               </div>
 
-              <div className="grid gap-4 md:grid-cols-4">
+              {/* Mobile Deep Forest Grade Analytics Hero Card */}
+              <div className="md:hidden relative overflow-hidden rounded-[24px] bg-sidebar text-sidebar-foreground p-5 border border-sidebar-border shadow-lg">
+                <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-primary/15 blur-2xl" />
+                <div className="relative flex items-center justify-between gap-4">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">
+                      08 · Grade Analytics
+                    </p>
+                    <h3 className="font-display text-lg font-extrabold tracking-tight mt-0.5">
+                      {stats.avg}% Class Average
+                    </h3>
+                    <p className="text-xs text-sidebar-foreground/70 mt-0.5">
+                      Pass Rate: {stats.passing}%
+                    </p>
+                  </div>
+                  <ProgressRing value={stats.avg} size={68} strokeWidth={6} label="Avg" />
+                </div>
+                <div className="relative mt-4 grid grid-cols-3 gap-2">
+                  <div className="rounded-2xl bg-sidebar-accent/70 border border-sidebar-border px-2.5 py-2 text-center">
+                    <p className="font-mono text-sm font-bold text-primary tabular-nums">{stats.passing}%</p>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">Pass</p>
+                  </div>
+                  <div className="rounded-2xl bg-sidebar-accent/70 border border-sidebar-border px-2.5 py-2 text-center">
+                    <p className="font-mono text-sm font-bold text-sidebar-foreground tabular-nums">{stats.highest}%</p>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">Highest</p>
+                  </div>
+                  <div className="rounded-2xl bg-sidebar-accent/70 border border-sidebar-border px-2.5 py-2 text-center">
+                    <p className="font-mono text-sm font-bold text-sidebar-foreground tabular-nums">{stats.lowest}%</p>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">Lowest</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="hidden md:grid gap-4 md:grid-cols-4">
                 <Card className="border-none shadow-lg">
                   <CardHeader className="flex flex-row items-center justify-between pb-2">
                     <CardTitle className="text-sm font-medium text-muted-foreground">Class Average</CardTitle>
@@ -716,7 +750,40 @@ export function ClassAnalytics({ classId, initialStudentId }: ClassAnalyticsProp
                     </CardContent>
                   </Card>
 
-                  <div className="grid gap-4 md:grid-cols-4">
+                  {/* Mobile Deep Forest Grade Analytics Hero Card */}
+              <div className="md:hidden relative overflow-hidden rounded-[24px] bg-sidebar text-sidebar-foreground p-5 border border-sidebar-border shadow-lg">
+                <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-primary/15 blur-2xl" />
+                <div className="relative flex items-center justify-between gap-4">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">
+                      08 · Grade Analytics
+                    </p>
+                    <h3 className="font-display text-lg font-extrabold tracking-tight mt-0.5">
+                      {stats.avg}% Class Average
+                    </h3>
+                    <p className="text-xs text-sidebar-foreground/70 mt-0.5">
+                      Pass Rate: {stats.passing}%
+                    </p>
+                  </div>
+                  <ProgressRing value={stats.avg} size={68} strokeWidth={6} label="Avg" />
+                </div>
+                <div className="relative mt-4 grid grid-cols-3 gap-2">
+                  <div className="rounded-2xl bg-sidebar-accent/70 border border-sidebar-border px-2.5 py-2 text-center">
+                    <p className="font-mono text-sm font-bold text-primary tabular-nums">{stats.passing}%</p>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">Pass</p>
+                  </div>
+                  <div className="rounded-2xl bg-sidebar-accent/70 border border-sidebar-border px-2.5 py-2 text-center">
+                    <p className="font-mono text-sm font-bold text-sidebar-foreground tabular-nums">{stats.highest}%</p>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">Highest</p>
+                  </div>
+                  <div className="rounded-2xl bg-sidebar-accent/70 border border-sidebar-border px-2.5 py-2 text-center">
+                    <p className="font-mono text-sm font-bold text-sidebar-foreground tabular-nums">{stats.lowest}%</p>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">Lowest</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="hidden md:grid gap-4 md:grid-cols-4">
                     <Card className="border-none shadow-lg">
                       <CardHeader className="flex flex-row items-center justify-between pb-2">
                         <CardTitle className="text-sm font-medium text-muted-foreground">Average Score</CardTitle>

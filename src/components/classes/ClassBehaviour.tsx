@@ -59,12 +59,48 @@ interface ClassBehaviourProps {
   classId: string;
 }
 
-const RATING_OPTIONS: { value: BehaviourRating; label: string; color: string }[] = [
-  { value: "excellent", label: BEHAVIOUR_LIKERT_SCALE.excellent.label, color: "bg-chart-1/20 text-chart-1" },
-  { value: "good", label: BEHAVIOUR_LIKERT_SCALE.good.label, color: "bg-chart-2/20 text-chart-2" },
-  { value: "satisfactory", label: BEHAVIOUR_LIKERT_SCALE.satisfactory.label, color: "bg-muted text-muted-foreground" },
-  { value: "needs_improvement", label: BEHAVIOUR_LIKERT_SCALE.needs_improvement.label, color: "bg-chart-3/20 text-chart-3" },
-  { value: "poor", label: BEHAVIOUR_LIKERT_SCALE.poor.label, color: "bg-destructive/20 text-destructive" },
+const RATING_OPTIONS: {
+  value: BehaviourRating;
+  label: string;
+  shortLabel: string;
+  color: string;
+  activeColor: string;
+}[] = [
+  {
+    value: "excellent",
+    label: BEHAVIOUR_LIKERT_SCALE.excellent.label,
+    shortLabel: "Exc",
+    color: "bg-chart-1/20 text-chart-1",
+    activeColor: "bg-chart-1 text-white border-chart-1",
+  },
+  {
+    value: "good",
+    label: BEHAVIOUR_LIKERT_SCALE.good.label,
+    shortLabel: "Good",
+    color: "bg-chart-2/20 text-chart-2",
+    activeColor: "bg-primary text-primary-foreground border-primary",
+  },
+  {
+    value: "satisfactory",
+    label: BEHAVIOUR_LIKERT_SCALE.satisfactory.label,
+    shortLabel: "Sat",
+    color: "bg-muted text-muted-foreground",
+    activeColor: "bg-sidebar text-sidebar-foreground border-sidebar-border",
+  },
+  {
+    value: "needs_improvement",
+    label: BEHAVIOUR_LIKERT_SCALE.needs_improvement.label,
+    shortLabel: "Needs",
+    color: "bg-chart-3/20 text-chart-3",
+    activeColor: "bg-amber-500 text-white border-amber-500",
+  },
+  {
+    value: "poor",
+    label: BEHAVIOUR_LIKERT_SCALE.poor.label,
+    shortLabel: "Poor",
+    color: "bg-destructive/20 text-destructive",
+    activeColor: "bg-destructive text-destructive-foreground border-destructive",
+  },
 ];
 
 function formatDateForInput(date: Date): string {
@@ -654,22 +690,33 @@ export function ClassBehaviour({ classId }: ClassBehaviourProps) {
                     </Badge>
                   </div>
 
-                  <Select
-                    value={record.rating}
-                    onValueChange={(value) => handleRatingChange(student.id, value as BehaviourRating)}
-                    disabled={isSaving}
-                  >
-                    <SelectTrigger className={`w-full ${getRatingColor(record.rating)}`}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {RATING_OPTIONS.map((opt) => (
-                        <SelectItem key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <div className="grid grid-cols-5 gap-1.5" role="group" aria-label={`Behaviour rating for ${student.name}`}>
+                    {RATING_OPTIONS.map((opt) => {
+                      const isActive = record.rating === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          disabled={isSaving}
+                          onClick={() => {
+                            if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+                              navigator.vibrate(10);
+                            }
+                            handleRatingChange(student.id, opt.value);
+                          }}
+                          aria-label={opt.label}
+                          aria-pressed={isActive}
+                          className={`min-h-[40px] rounded-xl border px-1 text-[11px] font-bold transition-all active:scale-95 disabled:opacity-50 ${
+                            isActive
+                              ? `${opt.activeColor} shadow-xs`
+                              : "border-border bg-muted/40 text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {opt.shortLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
 
                   {isExpanded ? (
                     <div className="space-y-1.5">

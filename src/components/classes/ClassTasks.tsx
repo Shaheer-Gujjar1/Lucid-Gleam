@@ -12,12 +12,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+  ResponsiveDialog,
+  ResponsiveDialogContent,
+  ResponsiveDialogHeader,
+  ResponsiveDialogTitle,
+  ResponsiveDialogTrigger,
+} from "@/components/ui/responsive-dialog";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -248,9 +249,41 @@ export function ClassTasks({ classId, onDataChange }: ClassTasksProps) {
 
   return (
     <div className="space-y-6">
+      {/* Mobile Deep Forest Tasks Hero Summary Card */}
+      <div className="md:hidden relative overflow-hidden rounded-[24px] bg-sidebar text-sidebar-foreground p-5 border border-sidebar-border shadow-lg">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-primary/15 blur-2xl" />
+        <div className="relative flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">
+              06 · Tasks &amp; Exams
+            </p>
+            <h2 className="font-display text-lg font-extrabold tracking-tight mt-0.5">
+              {tasks.length} {tasks.length === 1 ? "Task" : "Tasks"}
+            </h2>
+            <p className="text-xs text-sidebar-foreground/70 mt-0.5">
+              {tasks.filter((t) => t.includeInMarksSheet).length} counted in Marks Sheet
+            </p>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => setIsDialogOpen(true)}
+            className="shrink-0 rounded-full bg-primary text-primary-foreground hover:bg-primary/90 gap-1 px-3.5 h-9 text-xs font-bold shadow-[0_0_16px_hsl(var(--primary)/0.35)]"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Task
+          </Button>
+        </div>
+      </div>
+
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap gap-2">
-          <Button variant={filterType === "all" ? "default" : "outline"} size="sm" onClick={() => setFilterType("all")}>
+        <div className="flex gap-2 overflow-x-auto no-scrollbar snap-x pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
+          <Button
+            variant={filterType === "all" ? "default" : "outline"}
+            size="sm"
+            onClick={() => setFilterType("all")}
+            className="shrink-0 snap-start rounded-full sm:rounded-md"
+          >
             All
           </Button>
           {taskTypes.map((type) => (
@@ -259,30 +292,30 @@ export function ClassTasks({ classId, onDataChange }: ClassTasksProps) {
               variant={filterType === type.value ? "default" : "outline"}
               size="sm"
               onClick={() => setFilterType(type.value)}
-              className="gap-1.5 px-2 sm:px-3"
+              className="shrink-0 snap-start rounded-full sm:rounded-md gap-1.5 px-3"
             >
-              <type.icon className="h-4 w-4 shrink-0" />
+              <type.icon className="h-3.5 w-3.5 shrink-0" />
               <span className="text-xs">{type.label}</span>
             </Button>
           ))}
         </div>
-        <Dialog open={isDialogOpen} onOpenChange={(open) => {
+        <ResponsiveDialog open={isDialogOpen} onOpenChange={(open) => {
           setIsDialogOpen(open);
           if (!open) {
             setEditingTask(null);
             setFormData({ title: "", type: "assignment", customTypeLabel: "", description: "", maxScore: "100", dueDate: "", includeInMarksSheet: true });
           }
         }}>
-          <DialogTrigger asChild>
-            <Button className="gap-2">
+          <ResponsiveDialogTrigger>
+            <Button className="hidden md:inline-flex gap-2">
               <Plus className="h-4 w-4" />
               Add Task
             </Button>
-          </DialogTrigger>
-          <DialogContent className="sm:max-w-md max-h-[85vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>{editingTask ? "Edit Task" : "Add New Task"}</DialogTitle>
-            </DialogHeader>
+          </ResponsiveDialogTrigger>
+          <ResponsiveDialogContent className="sm:max-w-md max-h-[85vh] overflow-y-auto">
+            <ResponsiveDialogHeader>
+              <ResponsiveDialogTitle>{editingTask ? "Edit Task" : "Add New Task"}</ResponsiveDialogTitle>
+            </ResponsiveDialogHeader>
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="title">Title *</Label>
@@ -360,36 +393,50 @@ export function ClassTasks({ classId, onDataChange }: ClassTasksProps) {
                 <Button type="submit">{editingTask ? "Update" : "Add"} Task</Button>
               </div>
             </form>
-          </DialogContent>
-        </Dialog>
+          </ResponsiveDialogContent>
+        </ResponsiveDialog>
       </div>
 
       {filteredTasks.length === 0 ? (
-        <Card className="border-dashed border-2">
-          <CardContent className="flex flex-col items-center justify-center py-12">
-            <p className="text-lg text-muted-foreground">{tasks.length === 0 ? "No tasks yet. Create your first task!" : "No tasks match this filter."}</p>
-          </CardContent>
-        </Card>
+        <EmptyState
+          icon={FileText}
+          title={tasks.length === 0 ? "No tasks yet" : "No matching tasks"}
+          description={
+            tasks.length === 0
+              ? "Create your first quiz, assignment, or exam to start grading students."
+              : "Try switching the task type filter above."
+          }
+          action={
+            tasks.length === 0 ? (
+              <Button variant="glow" size="lg" className="w-full sm:w-auto gap-2" onClick={() => setIsDialogOpen(true)}>
+                <Plus className="h-4 w-4" />
+                <span>Add Task</span>
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filteredTasks.map((task) => {
             const TypeIcon = taskTypes.find((t) => t.value === task.type)?.icon || FileText;
             return (
-              <Card key={task.id} className={`group border-2 shadow-lg transition-all hover:shadow-xl cursor-pointer ${taskTypeColors[task.type]}`} onClick={() => setSelectedTask(task)}>
-                <CardContent className="p-6">
+              <Card key={task.id} className={`group border-2 shadow-sm hover:shadow-lg transition-all active:scale-[0.99] cursor-pointer ${taskTypeColors[task.type]}`} onClick={() => setSelectedTask(task)}>
+                <CardContent className="p-4 sm:p-6">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-3">
-                      <TypeIcon className="h-6 w-6" />
-                      <div>
-                        <h3 className="font-semibold text-foreground">{task.title}</h3>
-                        <p className="text-sm text-muted-foreground">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sidebar text-primary">
+                        <TypeIcon className="h-5 w-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="font-semibold text-foreground truncate">{task.title}</h3>
+                        <p className="text-xs sm:text-sm text-muted-foreground truncate">
                           {task.type === "other" && task.customTypeLabel
                             ? `Other · ${task.customTypeLabel}`
                             : taskTypes.find((t) => t.value === task.type)?.label || task.type}
                         </p>
                       </div>
                     </div>
-                    <span className="rounded-full bg-background px-3 py-1 text-sm font-medium text-foreground">{task.maxScore} pts</span>
+                    <span className="shrink-0 rounded-full bg-background px-3 py-1 text-xs sm:text-sm font-mono font-semibold text-foreground">{task.maxScore} pts</span>
                   </div>
                   {task.description && <p className="mt-3 text-sm text-muted-foreground line-clamp-2">{task.description}</p>}
                   {task.dueDate && <p className="mt-2 text-xs text-muted-foreground">Due: {new Date(task.dueDate).toLocaleDateString()}</p>}

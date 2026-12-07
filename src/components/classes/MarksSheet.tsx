@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { ProgressRing } from "@/components/ui/progress-ring";
 import { Plus, Settings, Trash2, Save, Calculator, FileSpreadsheet, RefreshCw, AlertCircle, Download, FileDown, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -568,8 +569,50 @@ export function MarksSheet({ classId }: MarksSheetProps) {
     );
   }
 
+  const summary = getMarksSummary();
+
   return (
     <div className="space-y-6">
+      {/* Mobile Deep Forest Marks Sheet Hero Card */}
+      {summary && (
+        <div className="md:hidden relative overflow-hidden rounded-[24px] bg-sidebar text-sidebar-foreground p-5 border border-sidebar-border shadow-lg">
+          <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-primary/15 blur-2xl" />
+          <div className="relative flex items-center justify-between gap-4">
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">
+                07 · Marks Sheet
+              </p>
+              <h2 className="font-display text-lg font-extrabold tracking-tight mt-0.5 truncate">
+                {config.name}
+              </h2>
+              <p className="text-xs text-sidebar-foreground/70 mt-0.5">
+                Avg {summary.classAverage}/{maxTotal} · {summary.studentCount} students
+              </p>
+            </div>
+            <ProgressRing
+              value={maxTotal > 0 ? Math.round((Number(summary.classAverage) / maxTotal) * 100) : 0}
+              size={68}
+              strokeWidth={6}
+              label="Avg"
+            />
+          </div>
+          <div className="relative mt-4 grid grid-cols-3 gap-2">
+            <div className="rounded-2xl bg-sidebar-accent/70 border border-sidebar-border px-2.5 py-2 text-center">
+              <p className="font-mono text-sm font-bold text-primary tabular-nums">{summary.passRate}%</p>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">Pass</p>
+            </div>
+            <div className="rounded-2xl bg-sidebar-accent/70 border border-sidebar-border px-2.5 py-2 text-center">
+              <p className="font-mono text-sm font-bold text-sidebar-foreground tabular-nums">{summary.highest}</p>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">Highest</p>
+            </div>
+            <div className="rounded-2xl bg-sidebar-accent/70 border border-sidebar-border px-2.5 py-2 text-center">
+              <p className="font-mono text-sm font-bold text-sidebar-foreground tabular-nums">{summary.lowest}</p>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">Lowest</p>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex flex-wrap gap-4 items-center justify-between">
         <div>

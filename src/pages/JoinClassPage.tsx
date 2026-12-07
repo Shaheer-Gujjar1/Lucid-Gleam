@@ -86,7 +86,6 @@ export default function JoinClassPage() {
         token,
         studentName: profile.displayName,
         studentEmail: profile.email,
-        studentPhoto: profile.photoURL || undefined,
         rollNumber: resolvedRoll,
       });
       setDoneMessage(`Your request to join ${req.className} has been submitted.`);
@@ -198,7 +197,7 @@ export default function JoinClassPage() {
                     required
                   />
                 </div>
-                <div className="sticky bottom-20 md:static pt-2">
+                <div className="sticky bottom-[calc(5.75rem+env(safe-area-inset-bottom))] md:static pt-2">
                   <Button type="submit" variant="glow" size="lg" disabled={submitting} className="w-full gap-2">
                     {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
                     {submitting ? "Sending Request..." : "Send Join Request"}

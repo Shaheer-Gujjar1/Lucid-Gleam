@@ -34,9 +34,16 @@ export function resolveRoleFromEmail(email: string | null | undefined): UserRole
   if (atIndex === -1) return null;
   const domain = normalized.slice(atIndex + 1);
 
-  if (domain === ALLOWED_DOMAINS.teacher) return "teacher";
-  if (domain === ALLOWED_DOMAINS.student) return "student";
-  return null;
+  if (domain !== "uol.edu.pk" && !domain.endsWith(".uol.edu.pk")) {
+    return null;
+  }
+
+  const uolIndex = domain.indexOf(".uol");
+  const subdomainPart = uolIndex > 0 ? domain.slice(0, uolIndex) : "";
+  if (subdomainPart.includes("student")) {
+    return "student";
+  }
+  return "teacher";
 }
 
 function getInitials(name: string, email: string): string {
@@ -113,7 +120,7 @@ export async function signInWithGoogleUOL(): Promise<AuthProfile | null> {
       await firebaseSignOut(auth);
     }
     throw new Error(
-      `Access restricted. Please sign in with @${ALLOWED_DOMAINS.student} or @${ALLOWED_DOMAINS.teacher}.`
+      "Access restricted. Please sign in with your @uol.edu.pk or @*.uol.edu.pk Google account."
     );
   }
   return profile;

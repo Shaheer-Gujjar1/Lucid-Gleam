@@ -186,6 +186,30 @@ export function ClassSchedule({ classId }: ClassScheduleProps) {
 
   return (
     <div className="space-y-6">
+      {/* Mobile Deep Forest Schedule Summary Card */}
+      <div className="md:hidden relative overflow-hidden rounded-[24px] bg-sidebar text-sidebar-foreground p-5 border border-sidebar-border shadow-lg">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-primary/15 blur-2xl" />
+        <div className="relative flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">
+              01 · Timetable
+            </p>
+            <h2 className="font-display text-lg font-extrabold tracking-tight mt-0.5">
+              {periods.length} {periods.length === 1 ? "Lecture" : "Lectures"} · {subjects.length} {subjects.length === 1 ? "Subject" : "Subjects"}
+            </h2>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            onClick={addLecture}
+            className="shrink-0 rounded-full bg-primary text-primary-foreground hover:bg-primary/90 gap-1 px-3.5 h-9 text-xs font-bold"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Lecture
+          </Button>
+        </div>
+      </div>
+
       <div className="flex items-center justify-between">
         <p className="text-xs text-muted-foreground">Changes save automatically.</p>
         {saveState !== "idle" && (
@@ -317,24 +341,35 @@ export function ClassSchedule({ classId }: ClassScheduleProps) {
             periods.map((period, index) => (
               <div
                 key={period.number}
-                className="flex flex-col sm:flex-row sm:items-center gap-2.5 p-3 rounded-xl border border-border/60 bg-muted/30"
+                className="flex flex-col sm:flex-row sm:items-center gap-2.5 p-3.5 sm:p-3 rounded-2xl sm:rounded-xl border border-border/70 bg-card sm:bg-muted/30 shadow-2xs sm:shadow-none"
               >
-                <span className="text-xs font-semibold font-mono text-muted-foreground min-w-[78px]">
-                  Lecture {String(period.number).padStart(2, "0")}
-                </span>
+                <div className="flex items-center justify-between sm:contents">
+                  <span className="inline-flex items-center rounded-full bg-sidebar text-primary sm:bg-transparent sm:text-muted-foreground px-2.5 py-1 sm:p-0 text-[11px] sm:text-xs font-semibold font-mono sm:min-w-[78px]">
+                    Lecture {String(period.number).padStart(2, "0")}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="sm:hidden h-8 w-8 text-muted-foreground hover:text-destructive shrink-0"
+                    onClick={() => removeLecture(index)}
+                    aria-label={`Remove Lecture ${period.number}`}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
                 <div className="flex items-center gap-2">
                   <Input
                     type="time"
                     value={period.startTime}
                     onChange={(e) => updatePeriod(index, { startTime: e.target.value }, true)}
-                    className="w-[120px] h-9 text-xs tabular-nums"
+                    className="flex-1 sm:flex-none sm:w-[120px] h-9 text-xs tabular-nums"
                   />
-                  <span className="text-xs text-muted-foreground">to</span>
+                  <span className="text-xs text-muted-foreground shrink-0">to</span>
                   <Input
                     type="time"
                     value={period.endTime}
                     onChange={(e) => updatePeriod(index, { endTime: e.target.value }, true)}
-                    className="w-[120px] h-9 text-xs tabular-nums"
+                    className="flex-1 sm:flex-none sm:w-[120px] h-9 text-xs tabular-nums"
                   />
                 </div>
                 <Select
@@ -356,7 +391,7 @@ export function ClassSchedule({ classId }: ClassScheduleProps) {
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-8 w-8 self-end sm:self-auto text-muted-foreground hover:text-destructive shrink-0"
+                  className="hidden sm:inline-flex h-8 w-8 text-muted-foreground hover:text-destructive shrink-0"
                   onClick={() => removeLecture(index)}
                   aria-label={`Remove Lecture ${period.number}`}
                 >

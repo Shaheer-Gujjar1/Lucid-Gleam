@@ -5,6 +5,8 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ProgressRing } from "@/components/ui/progress-ring";
+import { UserAvatar } from "@/components/ui/user-avatar";
 import {
   Dialog,
   DialogContent,
@@ -353,7 +355,42 @@ export function TaskDetail({ task, classId, onBack, onDataChange }: TaskDetailPr
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-4">
+      {/* Mobile Deep Forest Task Grading Hero */}
+      <div className="md:hidden relative overflow-hidden rounded-[24px] bg-sidebar text-sidebar-foreground p-5 border border-sidebar-border shadow-lg">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-primary/15 blur-2xl" />
+        <div className="relative flex items-center justify-between gap-4">
+          <div className="min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={onBack}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-primary mb-1.5"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              All Tasks
+            </button>
+            <h1 className="font-display text-lg font-extrabold tracking-tight truncate">{task.title}</h1>
+            <div className="flex items-center gap-2 mt-1 flex-wrap">
+              <span className="rounded-full bg-sidebar-accent px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/85">
+                {task.type}
+              </span>
+              <span className="font-mono text-xs font-semibold text-primary">
+                {task.maxScore} pts
+              </span>
+              <span className="text-xs text-sidebar-foreground/70">
+                · {gradedCount}/{students.length} graded
+              </span>
+            </div>
+          </div>
+          <ProgressRing
+            value={students.length > 0 ? Math.round((gradedCount / students.length) * 100) : 0}
+            size={64}
+            strokeWidth={6}
+            label="Graded"
+          />
+        </div>
+      </div>
+
+      <div className="hidden md:flex items-center gap-4">
         <Button variant="ghost" size="icon" onClick={onBack}>
           <ArrowLeft className="h-5 w-5" />
         </Button>
@@ -463,36 +500,34 @@ export function TaskDetail({ task, classId, onBack, onDataChange }: TaskDetailPr
                     return (
                       <div
                         key={student.id}
-                        className="flex items-center gap-4 p-3 rounded-lg bg-background border border-border"
+                        className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 p-3.5 sm:p-3 rounded-2xl sm:rounded-lg bg-background border border-border"
                       >
-                        {student.photo ? (
-                          <img
-                            src={student.photo}
-                            alt=""
-                            className="h-10 w-10 rounded-full object-cover"
+                        <div className="flex items-center gap-3 flex-1 min-w-0">
+                          <UserAvatar
+                            photoURL={student.photo}
+                            name={student.name}
+                            email={student.email}
+                            className="h-10 w-10"
+                            textClassName="text-sm"
                           />
-                        ) : (
-                          <div className="h-10 w-10 rounded-full bg-primary flex items-center justify-center text-sm text-primary-foreground font-medium">
-                            {student.name.charAt(0)}
+                          <div className="flex-1 min-w-0">
+                            <p className="font-medium text-foreground truncate">{displayName}</p>
+                            {studentFiles.length > 0 && (
+                              <p className="text-xs text-muted-foreground flex items-center gap-1">
+                                <Paperclip className="h-3 w-3" />
+                                {studentFiles.length} file(s) attached
+                              </p>
+                            )}
                           </div>
-                        )}
-                        <div className="flex-1 min-w-0">
-                          <p className="font-medium text-foreground truncate">{displayName}</p>
-                          {studentFiles.length > 0 && (
-                            <p className="text-xs text-muted-foreground flex items-center gap-1">
-                              <Paperclip className="h-3 w-3" />
-                              {studentFiles.length} file(s) attached
-                            </p>
-                          )}
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 sm:shrink-0">
                           <Input
                             type="number"
                             min="0"
                             max={task.maxScore}
                             defaultValue={grade?.score?.toString() || ""}
                             placeholder="Score"
-                            className="h-9 text-sm w-24"
+                            className="h-10 sm:h-9 text-sm flex-1 sm:flex-none sm:w-24"
                             disabled={saving[student.id]}
                             onBlur={(e) => {
                               const currentScore = grade?.score?.toString() || "";

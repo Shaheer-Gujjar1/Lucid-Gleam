@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Users, ClipboardList, GraduationCap, TrendingUp, FileSpreadsheet, Award, AlertTriangle } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
+import { ProgressRing } from "@/components/ui/progress-ring";
 import { Badge } from "@/components/ui/badge";
 import {
   getStudentsByClass,
@@ -237,9 +238,60 @@ export function ClassDashboard({ classId }: ClassDashboardProps) {
     );
   }
 
+  const classAvg = calculateAverageScore();
+
   return (
     <div className="space-y-4 sm:space-y-6">
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      {/* Mobile Deep Forest Hero + 2 Compact Quick Tiles */}
+      <div className="md:hidden space-y-3">
+        <div className="relative overflow-hidden rounded-[24px] bg-sidebar text-sidebar-foreground p-5 border border-sidebar-border shadow-lg">
+          <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-primary/15 blur-2xl" />
+          <div className="relative flex items-center gap-4">
+            <ProgressRing value={classAvg} size={86} strokeWidth={8} label="AVG" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">
+                  Class Performance
+                </p>
+                <p className="text-base font-extrabold tracking-tight">
+                  {students.length} Enrolled {students.length === 1 ? "Student" : "Students"}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {marksSummary && (
+                  <span className="inline-flex items-center rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold font-mono tabular-nums">
+                    Pass Rate: {marksSummary.passRate}%
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between pb-1">
+              <CardTitle className="text-xs font-medium text-muted-foreground">Tasks</CardTitle>
+              <ClipboardList className="h-4 w-4 text-primary" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold text-card-foreground font-mono tabular-nums">{tasks.length}</div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between pb-1">
+              <CardTitle className="text-xs font-medium text-muted-foreground">Grades Given</CardTitle>
+              <GraduationCap className="h-4 w-4 text-primary" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold text-card-foreground font-mono tabular-nums">{grades.length}</div>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+
+      {/* Desktop 4-col KPI Grid */}
+      <div className="hidden md:grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-1.5">
             <CardTitle className="text-xs sm:text-sm font-medium text-muted-foreground">

@@ -32,6 +32,7 @@ import {
   getClass,
 } from "@/lib/db";
 import { emitDataChange } from "@/lib/dataEvents";
+import { getMonogram } from "@/lib/utils";
 import { getDuplicateNameStudentIds, getStudentDisplayName } from "@/lib/studentUtils";
 import {
   QR_EXPIRY_SECONDS,
@@ -309,6 +310,8 @@ export function ClassAttendance({ classId }: ClassAttendanceProps) {
   const presentCount = students.filter(
     (s) => attendanceMap[s.id] === "present" || attendanceMap[s.id] === "late"
   ).length;
+  const lateCount = students.filter((s) => attendanceMap[s.id] === "late").length;
+  const awaitingCount = Math.max(0, students.length - presentCount);
 
   if (loading) {
     return (
@@ -362,13 +365,13 @@ export function ClassAttendance({ classId }: ClassAttendanceProps) {
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
             Select Lecture Card
           </p>
-          <Button variant="glow" size="sm" className="gap-2" onClick={() => setIsQrDialogOpen(true)}>
+          <Button variant="glow" size="sm" className="hidden md:inline-flex gap-2" onClick={() => setIsQrDialogOpen(true)}>
             <QrCode className="h-4 w-4" />
             Start QR Attendance
           </Button>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="flex gap-2.5 overflow-x-auto no-scrollbar snap-x pb-1 md:grid md:gap-3 md:grid-cols-2 lg:grid-cols-3 md:overflow-visible md:pb-0">
           {lecturePeriods.map((period) => {
             const sub = period.subjectId ? subjects.find((s) => s.id === period.subjectId) : undefined;
             const isSelected = selectedLecture === period.number;
@@ -376,13 +379,13 @@ export function ClassAttendance({ classId }: ClassAttendanceProps) {
               <Card
                 key={period.number}
                 onClick={() => setSelectedLecture(period.number)}
-                className={`cursor-pointer transition-all ${
+                className={`min-w-[180px] shrink-0 snap-start md:min-w-0 cursor-pointer transition-all active:scale-[0.98] ${
                   isSelected
                     ? "border-primary bg-primary/10 shadow-xs"
                     : "hover:border-foreground/25"
                 }`}
               >
-                <CardContent className="p-4 space-y-1.5">
+                <CardContent className="p-3.5 md:p-4 space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="font-mono text-xs font-bold text-foreground">
                       Lecture {String(period.number).padStart(2, "0")}
@@ -434,20 +437,40 @@ export function ClassAttendance({ classId }: ClassAttendanceProps) {
             </p>
           ) : (
             <>
-              {/* Mobile Card List */}
+              {/* Mobile Status Summary + Card List */}
+              <div className="md:hidden mb-3 grid grid-cols-3 gap-2">
+                <div className="rounded-xl border border-primary/30 bg-primary/10 px-2.5 py-2 text-center">
+                  <p className="font-mono text-sm font-bold text-foreground tabular-nums">{presentCount - lateCount}</p>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Present</p>
+                </div>
+                <div className="rounded-xl border border-border bg-muted/50 px-2.5 py-2 text-center">
+                  <p className="font-mono text-sm font-bold text-foreground tabular-nums">{lateCount}</p>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Late</p>
+                </div>
+                <div className="rounded-xl border border-border bg-card px-2.5 py-2 text-center">
+                  <p className="font-mono text-sm font-bold text-muted-foreground tabular-nums">{awaitingCount}</p>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Awaiting</p>
+                </div>
+              </div>
               <div className="md:hidden divide-y divide-border/60">
                 {filteredStudents.map((student) => {
                   const status = attendanceMap[student.id];
                   const isBlacklistedAbsent = blacklistedAbsentMap[student.id];
+                  const displayName = getStudentDisplayName(student, duplicateNameIds);
                   return (
                     <div key={student.id} className="flex items-center justify-between gap-3 py-3">
-                      <div className="min-w-0 flex-1">
-                        <p className="font-semibold text-sm text-foreground truncate">
-                          {getStudentDisplayName(student, duplicateNameIds)}
-                        </p>
-                        <p className="text-xs text-muted-foreground truncate">
-                          {student.email || "—"}
-                        </p>
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sidebar text-primary font-mono text-xs font-bold">
+                          {getMonogram(displayName)}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="font-semibold text-sm text-foreground truncate">
+                            {displayName}
+                          </p>
+                          <p className="text-xs text-muted-foreground truncate">
+                            {student.email || "—"}
+                          </p>
+                        </div>
                       </div>
                       <div className="shrink-0">
                         {isBlacklistedAbsent ? (
@@ -571,6 +594,16 @@ export function ClassAttendance({ classId }: ClassAttendanceProps) {
           </div>
         </DialogContent>
       </Dialog>
+      {/* Mobile Floating QR Attendance FAB */}
+      <Button
+        type="button"
+        variant="glow"
+        onClick={() => setIsQrDialogOpen(true)}
+        className="md:hidden fixed right-4 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-30 h-14 rounded-2xl px-4 gap-2 shadow-xl active:scale-95 transition-transform"
+      >
+        <QrCode className="h-5 w-5" />
+        <span className="text-xs font-bold">Start QR</span>
+      </Button>
     </div>
   );
 }

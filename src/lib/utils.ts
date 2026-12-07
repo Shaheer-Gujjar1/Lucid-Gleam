@@ -17,3 +17,14 @@ export function getSafeErrorMessage(err: unknown, fallback: string): string {
   }
   return fallback;
 }
+
+/**
+ * Generates a crisp 2-letter uppercase monogram from a class, subject, or institute name.
+ */
+export function getMonogram(text?: string | null): string {
+  const words = (text || "").trim().split(/[\s·-]+/).filter((w) => /[a-zA-Z0-9]/.test(w));
+  if (words.length >= 2) {
+    return `${words[0][0]}${words[1][0]}`.toUpperCase();
+  }
+  return (words[0]?.slice(0, 2) || "MM").toUpperCase();
+}

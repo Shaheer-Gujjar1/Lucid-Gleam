@@ -316,7 +316,34 @@ export default function FilesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-start justify-between gap-4">
+      {/* Mobile Deep Forest Files Hero Summary Card */}
+      <div className="md:hidden relative overflow-hidden rounded-[24px] bg-sidebar text-sidebar-foreground p-5 border border-sidebar-border shadow-lg">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-primary/15 blur-2xl" />
+        <div className="relative flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">
+              Teaching Materials
+            </p>
+            <h1 className="font-display text-xl font-extrabold tracking-tight mt-0.5">
+              {files.length} {files.length === 1 ? "File" : "Files"}
+            </h1>
+            <p className="text-xs text-sidebar-foreground/70 mt-0.5">
+              Across {classes.length} {classes.length === 1 ? "class" : "classes"}
+            </p>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => fileInputRef.current?.click()}
+            className="shrink-0 rounded-full bg-primary text-primary-foreground hover:bg-primary/90 gap-1.5 px-3.5 h-9 text-xs font-bold shadow-[0_0_16px_hsl(var(--primary)/0.35)]"
+          >
+            <Upload className="h-3.5 w-3.5" />
+            Upload
+          </Button>
+        </div>
+      </div>
+
+      <div className="hidden md:flex items-start justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="h-12 w-12 rounded-xl bg-gradient-to-br from-primary to-primary/70 flex items-center justify-center text-primary-foreground shadow-lg">
             <FolderOpen className="h-6 w-6" />
@@ -340,17 +367,6 @@ export default function FilesPage() {
         </Button>
       </div>
 
-      <Button
-        type="button"
-        variant="glow"
-        onClick={() => fileInputRef.current?.click()}
-        className="md:hidden fixed right-4 bottom-20 z-30 h-14 rounded-2xl px-4 gap-2 shadow-xl"
-        aria-label="Upload File"
-      >
-        <Upload className="h-5 w-5" />
-        <span>Upload</span>
-      </Button>
-
       {/* Filters */}
       <Card className="border border-border/30 bg-card/60 backdrop-blur-xl shadow-lg shadow-primary/5">
         <CardContent className="p-4">
@@ -366,30 +382,32 @@ export default function FilesPage() {
                 />
               </div>
             </div>
-            <Select value={filterInstitute || "__all__"} onValueChange={(v) => setFilterInstitute(v === "__all__" ? "" : v)}>
-              <SelectTrigger className="w-[180px]">
-                <Building2 className="h-4 w-4 mr-2" />
-                <SelectValue placeholder="Institute" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all__">All Institutes</SelectItem>
-                {institutes.map((inst) => (
-                  <SelectItem key={inst.id} value={inst.id}>{inst.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select value={filterClass || "__all__"} onValueChange={(v) => setFilterClass(v === "__all__" ? "" : v)}>
-              <SelectTrigger className="w-[180px]">
-                <BookOpen className="h-4 w-4 mr-2" />
-                <SelectValue placeholder="Class" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all__">All Classes</SelectItem>
-                {classes.map((cls) => (
-                  <SelectItem key={cls.id} value={cls.id}>{cls.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className="grid grid-cols-2 gap-2.5 w-full sm:w-auto sm:flex sm:gap-4">
+              <Select value={filterInstitute || "__all__"} onValueChange={(v) => setFilterInstitute(v === "__all__" ? "" : v)}>
+                <SelectTrigger className="w-full sm:w-[180px]">
+                  <Building2 className="h-4 w-4 mr-2 shrink-0" />
+                  <SelectValue placeholder="Institute" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">All Institutes</SelectItem>
+                  {institutes.map((inst) => (
+                    <SelectItem key={inst.id} value={inst.id}>{inst.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select value={filterClass || "__all__"} onValueChange={(v) => setFilterClass(v === "__all__" ? "" : v)}>
+                <SelectTrigger className="w-full sm:w-[180px]">
+                  <BookOpen className="h-4 w-4 mr-2 shrink-0" />
+                  <SelectValue placeholder="Class" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">All Classes</SelectItem>
+                  {classes.map((cls) => (
+                    <SelectItem key={cls.id} value={cls.id}>{cls.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             <Select value={filterStudent || "__all__"} onValueChange={(v) => setFilterStudent(v === "__all__" ? "" : v)}>
               <SelectTrigger className="w-[180px]">
                 <Users className="h-4 w-4 mr-2" />

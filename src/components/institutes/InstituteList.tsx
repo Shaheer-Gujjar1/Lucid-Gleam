@@ -28,9 +28,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Plus, Pencil, Trash2, Building2, Search, ArrowUpRight, MoreVertical } from "lucide-react";
+import { Plus, Pencil, Trash2, Building2, Search, ArrowUpRight, MoreVertical, ChevronRight } from "lucide-react";
 import { EditorialGuidePanel } from "@/components/ui/EditorialGuidePanel";
 import { toast } from "sonner";
+import { getMonogram } from "@/lib/utils";
 import {
   getAllInstitutes,
   addInstitute,
@@ -130,6 +131,8 @@ export function InstituteList({ onSelectInstitute }: InstituteListProps) {
     i.name.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
+  const totalClasses = Object.values(classCounts).reduce((sum, count) => sum + count, 0);
+
   if (loading) {
     return (
       <div className="space-y-6">
@@ -148,7 +151,7 @@ export function InstituteList({ onSelectInstitute }: InstituteListProps) {
   return (
     <div className="space-y-6 sm:space-y-8">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+        <div className="hidden md:block">
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground mb-1">
             Your Organisation Space
           </p>
@@ -223,6 +226,43 @@ export function InstituteList({ onSelectInstitute }: InstituteListProps) {
         </ResponsiveDialog>
       </div>
 
+      {/* Mobile Deep Forest Hero Summary Card */}
+      <div className="md:hidden relative overflow-hidden rounded-[24px] bg-sidebar text-sidebar-foreground p-5 border border-sidebar-border shadow-lg">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-primary/15 blur-2xl" />
+        <div className="relative flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">
+              Teacher Workspace
+            </p>
+            <h2 className="font-display text-xl font-extrabold tracking-tight mt-1">
+              {institutes.length} {institutes.length === 1 ? "Institute" : "Institutes"}
+            </h2>
+            <p className="text-xs text-sidebar-foreground/70 mt-0.5">
+              {totalClasses} total {totalClasses === 1 ? "class" : "classes"} managed
+            </p>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => setIsDialogOpen(true)}
+            className="shrink-0 rounded-full bg-primary text-primary-foreground hover:bg-primary/90 gap-1 px-3.5 h-9 text-xs font-bold shadow-[0_0_16px_hsl(var(--primary)/0.35)]"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            New
+          </Button>
+        </div>
+        <div className="relative mt-4 grid grid-cols-2 gap-2">
+          <div className="rounded-2xl bg-sidebar-accent/70 border border-sidebar-border px-3 py-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">Institutes</p>
+            <p className="font-mono text-base font-bold text-sidebar-foreground tabular-nums mt-0.5">{institutes.length}</p>
+          </div>
+          <div className="rounded-2xl bg-sidebar-accent/70 border border-sidebar-border px-3 py-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">Classes</p>
+            <p className="font-mono text-base font-bold text-primary tabular-nums mt-0.5">{totalClasses}</p>
+          </div>
+        </div>
+      </div>
+
       <div className="grid gap-6 lg:grid-cols-[1fr_320px] items-stretch">
         <div className="flex flex-col gap-4">
           {institutes.length > 0 && (
@@ -265,8 +305,8 @@ export function InstituteList({ onSelectInstitute }: InstituteListProps) {
                 >
                   <CardContent className="p-4 sm:p-5 flex flex-col h-full justify-between gap-3.5 sm:gap-4">
                     <div className="flex items-start gap-3.5">
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sage-panel text-foreground">
-                        <Building2 className="h-5 w-5" />
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sidebar text-primary font-mono text-sm font-extrabold shadow-xs">
+                        {getMonogram(institute.name)}
                       </div>
                       <div className="flex-1 min-w-0">
                         <h3 className="font-bold text-card-foreground truncate">
@@ -302,8 +342,11 @@ export function InstituteList({ onSelectInstitute }: InstituteListProps) {
                       </div>
                     </div>
                     <div className="flex items-center justify-between pt-3 border-t border-border/60">
-                      <span className="text-xs font-semibold text-muted-foreground tabular-nums">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-muted/70 px-2.5 py-1 text-[11px] font-semibold text-foreground tabular-nums">
                         {classCounts[institute.id] || 0} {(classCounts[institute.id] || 0) === 1 ? "class" : "classes"}
+                      </span>
+                      <span className="sm:hidden inline-flex items-center gap-0.5 text-xs font-semibold text-primary">
+                        Open <ChevronRight className="h-3.5 w-3.5" />
                       </span>
                       <div className="hidden sm:flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                         <Button
@@ -345,17 +388,6 @@ export function InstituteList({ onSelectInstitute }: InstituteListProps) {
           footer="Mark Me · Teacher's Desk"
         />
       </div>
-
-      <Button
-        type="button"
-        variant="glow"
-        onClick={() => setIsDialogOpen(true)}
-        className="md:hidden fixed right-4 bottom-20 z-30 h-14 rounded-2xl px-4 gap-2 shadow-xl"
-        aria-label="New Institute"
-      >
-        <Plus className="h-5 w-5" />
-        <span>New Institute</span>
-      </Button>
 
       <AlertDialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>
         <AlertDialogContent>

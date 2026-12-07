@@ -28,9 +28,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Plus, Pencil, Trash2, BookOpen, Search, ArrowLeft, Users, ArrowUpRight, MoreVertical } from "lucide-react";
+import { Plus, Pencil, Trash2, BookOpen, Search, ArrowLeft, Users, ArrowUpRight, MoreVertical, ChevronRight } from "lucide-react";
 import { EditorialGuidePanel } from "@/components/ui/EditorialGuidePanel";
 import { toast } from "sonner";
+import { getMonogram } from "@/lib/utils";
 import {
   getClassesByInstitute,
   addClass,
@@ -179,8 +180,8 @@ export function ClassList({ institute, onBack, onSelectClass }: ClassListProps) 
   return (
     <div className="space-y-6 sm:space-y-8">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex items-start gap-3">
-          <Button variant="ghost" size="icon" onClick={onBack} className="hidden md:inline-flex mt-1 shrink-0 text-muted-foreground hover:text-foreground">
+        <div className="hidden md:flex items-start gap-3">
+          <Button variant="ghost" size="icon" onClick={onBack} className="mt-1 shrink-0 text-muted-foreground hover:text-foreground">
             <ArrowLeft className="h-4 w-4" />
           </Button>
           <div>
@@ -277,6 +278,45 @@ export function ClassList({ institute, onBack, onSelectClass }: ClassListProps) 
         </ResponsiveDialog>
       </div>
 
+      {/* Mobile Deep Forest Hero Summary Card */}
+      <div className="md:hidden relative overflow-hidden rounded-[24px] bg-sidebar text-sidebar-foreground p-5 border border-sidebar-border shadow-lg">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-primary/15 blur-2xl" />
+        <div className="relative flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary truncate">
+              {institute.name}
+            </p>
+            <h2 className="font-display text-xl font-extrabold tracking-tight mt-1">
+              {classes.length} {classes.length === 1 ? "Class" : "Classes"}
+            </h2>
+            <p className="text-xs text-sidebar-foreground/70 mt-0.5">
+              {Object.values(studentCounts).reduce((sum, n) => sum + n, 0)} enrolled students
+            </p>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => setIsDialogOpen(true)}
+            className="shrink-0 rounded-full bg-primary text-primary-foreground hover:bg-primary/90 gap-1 px-3.5 h-9 text-xs font-bold shadow-[0_0_16px_hsl(var(--primary)/0.35)]"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            New
+          </Button>
+        </div>
+        <div className="relative mt-4 grid grid-cols-2 gap-2">
+          <div className="rounded-2xl bg-sidebar-accent/70 border border-sidebar-border px-3 py-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">Classes</p>
+            <p className="font-mono text-base font-bold text-sidebar-foreground tabular-nums mt-0.5">{classes.length}</p>
+          </div>
+          <div className="rounded-2xl bg-sidebar-accent/70 border border-sidebar-border px-3 py-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">Students</p>
+            <p className="font-mono text-base font-bold text-primary tabular-nums mt-0.5">
+              {Object.values(studentCounts).reduce((sum, n) => sum + n, 0)}
+            </p>
+          </div>
+        </div>
+      </div>
+
       <div className="grid gap-6 lg:grid-cols-[1fr_320px] items-stretch">
         <div className="flex flex-col gap-4">
           {classes.length > 0 && (
@@ -319,8 +359,8 @@ export function ClassList({ institute, onBack, onSelectClass }: ClassListProps) 
                 >
                   <CardContent className="p-4 sm:p-5 flex flex-col h-full justify-between gap-3.5 sm:gap-4">
                     <div className="flex items-start gap-3.5">
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sage-panel text-foreground">
-                        <BookOpen className="h-5 w-5" />
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sidebar text-primary font-mono text-sm font-extrabold shadow-xs">
+                        {getMonogram(classData.subject || classData.name)}
                       </div>
                       <div className="flex-1 min-w-0">
                         <h3 className="font-bold text-card-foreground truncate">
@@ -358,9 +398,12 @@ export function ClassList({ institute, onBack, onSelectClass }: ClassListProps) 
                       </div>
                     </div>
                     <div className="flex items-center justify-between pt-3 border-t border-border/60">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground tabular-nums">
-                        <Users className="h-3.5 w-3.5" />
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-muted/70 px-2.5 py-1 text-[11px] font-semibold text-foreground tabular-nums">
+                        <Users className="h-3.5 w-3.5 text-primary" />
                         {studentCounts[classData.id] || 0} {(studentCounts[classData.id] || 0) === 1 ? "student" : "students"}
+                      </span>
+                      <span className="sm:hidden inline-flex items-center gap-0.5 text-xs font-semibold text-primary">
+                        Manage <ChevronRight className="h-3.5 w-3.5" />
                       </span>
                       <div className="hidden sm:flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                         <Button
@@ -402,17 +445,6 @@ export function ClassList({ institute, onBack, onSelectClass }: ClassListProps) 
           footer={institute.name}
         />
       </div>
-
-      <Button
-        type="button"
-        variant="glow"
-        onClick={() => setIsDialogOpen(true)}
-        className="md:hidden fixed right-4 bottom-20 z-30 h-14 rounded-2xl px-4 gap-2 shadow-xl"
-        aria-label="Create Class"
-      >
-        <Plus className="h-5 w-5" />
-        <span>Create Class</span>
-      </Button>
 
       <AlertDialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>
         <AlertDialogContent>

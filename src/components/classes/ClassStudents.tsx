@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
+import { UserAvatar } from "@/components/ui/user-avatar";
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
@@ -335,6 +336,49 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
 
   return (
     <div className="space-y-6">
+      {/* Mobile Deep Forest Roster Summary Card */}
+      <div className="md:hidden relative overflow-hidden rounded-[24px] bg-sidebar text-sidebar-foreground p-5 border border-sidebar-border shadow-lg">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-primary/15 blur-2xl" />
+        <div className="relative flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">
+              02 · Student Roster
+            </p>
+            <h2 className="font-display text-xl font-extrabold tracking-tight mt-1">
+              {students.length} Enrolled
+            </h2>
+            <p className="text-xs text-sidebar-foreground/70 mt-0.5 truncate">
+              {joinRequests.length} pending · {blacklists.filter((b) => b.active && b.consumedLectureKeys.length < b.totalLectures).length} active bans
+            </p>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => setIsQrDialogOpen(true)}
+            className="shrink-0 rounded-full bg-primary text-primary-foreground hover:bg-primary/90 gap-1.5 px-3.5 h-9 text-xs font-bold shadow-[0_0_16px_hsl(var(--primary)/0.35)]"
+          >
+            <QrCode className="h-3.5 w-3.5" />
+            Enroll QR
+          </Button>
+        </div>
+        <div className="relative mt-4 grid grid-cols-3 gap-2">
+          <div className="rounded-2xl bg-sidebar-accent/70 border border-sidebar-border px-2.5 py-2 text-center">
+            <p className="font-mono text-sm font-bold text-sidebar-foreground tabular-nums">{students.length}</p>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">Students</p>
+          </div>
+          <div className="rounded-2xl bg-sidebar-accent/70 border border-sidebar-border px-2.5 py-2 text-center">
+            <p className="font-mono text-sm font-bold text-primary tabular-nums">{joinRequests.length}</p>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">Pending</p>
+          </div>
+          <div className="rounded-2xl bg-sidebar-accent/70 border border-sidebar-border px-2.5 py-2 text-center">
+            <p className="font-mono text-sm font-bold text-sidebar-foreground tabular-nums">
+              {blacklists.filter((b) => b.active && b.consumedLectureKeys.length < b.totalLectures).length}
+            </p>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">Bans</p>
+          </div>
+        </div>
+      </div>
+
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative flex-1 max-w-md">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -373,17 +417,13 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
                 className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl border border-border bg-background/60"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  {req.studentPhoto ? (
-                    <img
-                      src={req.studentPhoto}
-                      alt={req.studentName}
-                      className="h-10 w-10 rounded-full object-cover shrink-0 ring-2 ring-primary/20"
-                    />
-                  ) : (
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sage-panel text-sm font-bold text-foreground">
-                      {req.studentName.charAt(0).toUpperCase()}
-                    </div>
-                  )}
+                  <UserAvatar
+                    photoURL={req.studentPhoto}
+                    name={req.studentName}
+                    email={req.studentEmail}
+                    className="h-10 w-10 ring-2 ring-primary/20"
+                    textClassName="text-sm"
+                  />
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex items-center gap-2 flex-wrap">
                       <p className="font-semibold text-sm text-foreground truncate">{req.studentName}</p>
@@ -399,11 +439,11 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Button size="sm" onClick={() => handleApproveRequest(req)} className="gap-1.5 h-8 text-xs">
+                <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
+                  <Button size="sm" onClick={() => handleApproveRequest(req)} className="flex-1 sm:flex-initial gap-1.5 h-9 sm:h-8 text-xs">
                     <Check className="h-3.5 w-3.5" /> Accept
                   </Button>
-                  <Button size="sm" variant="outline" onClick={() => handleRejectRequest(req)} className="gap-1.5 h-8 text-xs text-destructive">
+                  <Button size="sm" variant="outline" onClick={() => handleRejectRequest(req)} className="flex-1 sm:flex-initial gap-1.5 h-9 sm:h-8 text-xs text-destructive">
                     <X className="h-3.5 w-3.5" /> Reject
                   </Button>
                 </div>
@@ -443,17 +483,13 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
             <Card key={student.id} className="group hover-lift">
               <CardContent className="p-5">
                 <div className="flex items-start gap-3.5">
-                  {student.photo ? (
-                    <img
-                      src={student.photo}
-                      alt={student.name}
-                      className="h-12 w-12 rounded-full object-cover ring-2 ring-primary/20"
-                    />
-                  ) : (
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-sage-panel text-lg font-bold text-foreground">
-                      {student.name.charAt(0).toUpperCase()}
-                    </div>
-                  )}
+                  <UserAvatar
+                    photoURL={student.photo}
+                    name={student.name}
+                    email={student.email}
+                    className="h-12 w-12 ring-2 ring-primary/20"
+                    textClassName="text-base"
+                  />
                   <div className="flex-1 min-w-0">
                     <h3 className="font-bold text-card-foreground truncate">
                       {getStudentDisplayName(student, duplicateNameIds)}
@@ -495,7 +531,7 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
                     ))}
                   </div>
                 )}
-                <div className="mt-4 flex justify-end gap-1 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100">
+                <div className="mt-4 pt-3 border-t border-border/50 sm:border-0 sm:pt-0 grid grid-cols-4 gap-1 sm:flex sm:justify-end sm:gap-1 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100">
                   <Button
                     variant="ghost"
                     size="icon"

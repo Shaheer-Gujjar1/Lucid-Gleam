@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { UserAvatar } from "@/components/ui/user-avatar";
 import { useState, useEffect, useRef } from "react";
 import { getAllClasses, getAllStudents, getAllTasks, Class, Student } from "@/lib/db";
 import { subscribeToDataChanges } from "@/lib/dataEvents";
@@ -44,6 +45,7 @@ export function AppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const { profile } = useAuth();
+  const isStudent = profile?.role === "student";
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileScannerOpen, setMobileScannerOpen] = useState(false);
@@ -203,6 +205,10 @@ export function AppLayout() {
   };
 
   useEffect(() => {
+    if (isStudent) {
+      setSearchOpen(false);
+      return;
+    }
     const down = (e: KeyboardEvent) => {
       if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
@@ -211,7 +217,7 @@ export function AppLayout() {
     };
     document.addEventListener("keydown", down);
     return () => document.removeEventListener("keydown", down);
-  }, []);
+  }, [isStudent]);
 
   const getNotificationIcon = (type: NotificationItem["type"]) => {
     switch (type) {
@@ -259,7 +265,6 @@ export function AppLayout() {
       (profile?.role === "student" || n.type === "overdue" || n.type === "today")
   ).length;
 
-  const isStudent = profile?.role === "student";
   const isMobile = useIsMobile();
   const isNestedRoute =
     location.pathname.includes("/institute/") ||
@@ -376,27 +381,37 @@ export function AppLayout() {
       <AppSidebar isDark={isDark} onToggleTheme={toggleTheme} />
 
       <div className="flex-1 flex flex-col min-w-0 min-h-[100dvh]">
-        {/* Mobile Flat 56px Top App Bar / Desktop Floating Editorial Topbar */}
-        <header className="sticky top-0 md:top-3 z-30 h-14 md:mx-8 md:mt-3 md:rounded-2xl border-b md:border border-border/80 bg-card/95 md:bg-card/90 backdrop-blur-md shadow-xs md:shadow-sm pt-safe md:pt-0">
-          <div className="h-full max-w-[1320px] mx-auto flex items-center justify-between gap-2 sm:gap-4 px-2.5 sm:px-6">
-            <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
-              {/* Mobile Left Navigation: Back button on nested routes, Hamburger drawer on root routes */}
+        {/* Mobile Editorial Top Header / Desktop Floating Topbar */}
+        <header className="sticky top-0 md:top-3 z-30 h-14 md:mx-8 md:mt-3 md:rounded-2xl border-b md:border border-border/70 bg-background/85 md:bg-card/90 backdrop-blur-xl shadow-none md:shadow-sm pt-safe md:pt-0">
+          <div className="h-full max-w-[1320px] mx-auto flex items-center justify-between gap-2 sm:gap-4 px-3 sm:px-6">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              {/* Mobile Left Navigation: Back pill on nested routes, Profile Avatar Drawer trigger on root routes */}
               {isNestedRoute ? (
                 <Button
                   variant="ghost"
                   size="icon"
                   onClick={() => navigate(-1)}
-                  className="md:hidden h-11 w-11 shrink-0 text-foreground"
+                  className="md:hidden h-10 w-10 rounded-full bg-muted/60 hover:bg-muted shrink-0 text-foreground"
                   aria-label="Go back"
                 >
-                  <ArrowLeft className="h-5 w-5" />
+                  <ArrowLeft className="h-4 w-4" />
                 </Button>
               ) : (
                 <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
                   <SheetTrigger asChild>
-                    <Button variant="ghost" size="icon" className="md:hidden h-11 w-11 shrink-0 text-foreground" aria-label="Open menu">
-                      <Menu className="h-5 w-5" />
-                    </Button>
+                    <button
+                      type="button"
+                      className="md:hidden flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sidebar text-sidebar-foreground ring-2 ring-primary/40 overflow-hidden active:scale-95 transition-transform"
+                      aria-label="Open profile menu"
+                    >
+                      <UserAvatar
+                        photoURL={profile?.photoURL}
+                        name={profile?.displayName}
+                        email={profile?.email}
+                        className="h-full w-full"
+                        textClassName="text-xs"
+                      />
+                    </button>
                   </SheetTrigger>
                   <SheetContent side="left" className="p-0 w-72 border-r-sidebar-border bg-sidebar">
                     <SheetTitle className="sr-only">Navigation Menu</SheetTitle>
@@ -410,10 +425,15 @@ export function AppLayout() {
                 </Sheet>
               )}
 
-              {/* Mobile Page Title */}
-              <span className="md:hidden text-base font-bold tracking-tight text-foreground truncate">
-                {getMobileTitle()}
-              </span>
+              {/* Mobile Editorial Title */}
+              <div className="md:hidden min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground leading-none mb-0.5">
+                  Mark Me
+                </p>
+                <span className="block text-base font-extrabold tracking-tight text-foreground truncate leading-tight">
+                  {getMobileTitle()}
+                </span>
+              </div>
 
               {/* Desktop Uppercase Breadcrumb */}
               <div className="hidden md:flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground truncate">
@@ -424,28 +444,32 @@ export function AppLayout() {
             </div>
 
             <div className="flex items-center gap-1 sm:gap-3 shrink-0">
-              {/* Desktop Search Pill */}
-              <button
-                type="button"
-                onClick={() => setSearchOpen(true)}
-                className="hidden sm:flex items-center justify-between gap-6 h-9 px-3.5 rounded-xl border border-border bg-card text-xs text-muted-foreground hover:border-foreground/25 hover:text-foreground transition-colors min-w-[220px]"
-              >
-                <span className="flex items-center gap-2">
-                  <Search className="h-3.5 w-3.5" />
-                  <span>Search anything</span>
-                </span>
-                <kbd className="font-mono text-[10px] text-muted-foreground/80">⌘K</kbd>
-              </button>
+              {!isStudent && (
+                <>
+                  {/* Desktop Search Pill */}
+                  <button
+                    type="button"
+                    onClick={() => setSearchOpen(true)}
+                    className="hidden sm:flex items-center justify-between gap-6 h-9 px-3.5 rounded-xl border border-border bg-card text-xs text-muted-foreground hover:border-foreground/25 hover:text-foreground transition-colors min-w-[220px]"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Search className="h-3.5 w-3.5" />
+                      <span>Search anything</span>
+                    </span>
+                    <kbd className="font-mono text-[10px] text-muted-foreground/80">⌘K</kbd>
+                  </button>
 
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setSearchOpen(true)}
-                className="sm:hidden h-11 w-11 text-muted-foreground hover:text-foreground"
-                aria-label="Search"
-              >
-                <Search className="h-5 w-5" />
-              </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setSearchOpen(true)}
+                    className="sm:hidden h-11 w-11 text-muted-foreground hover:text-foreground"
+                    aria-label="Search"
+                  >
+                    <Search className="h-5 w-5" />
+                  </Button>
+                </>
+              )}
 
               {/* Notifications: Bottom Sheet on mobile, Popover on desktop */}
               {isMobile ? (
@@ -495,7 +519,7 @@ export function AppLayout() {
           </div>
         </header>
 
-        <main className="flex-1 w-full max-w-[1320px] mx-auto px-4 sm:px-10 py-5 sm:py-10 pb-24 md:pb-10 animate-fade-in-up">
+        <main className="flex-1 w-full max-w-[1320px] mx-auto px-4 sm:px-10 py-5 sm:py-10 pb-[calc(7rem+env(safe-area-inset-bottom))] md:pb-10 animate-fade-in-up">
           <Outlet />
         </main>
 
@@ -503,26 +527,26 @@ export function AppLayout() {
           <Footer />
         </div>
 
-        {/* Native Android-style Mobile Bottom Navigation */}
+        {/* Floating Deep Forest Bottom Dock (Mobile) */}
         <nav
           aria-label="Mobile Navigation"
-          className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-border/80 bg-card/95 backdrop-blur-xl pb-safe shadow-[0_-4px_20px_rgba(0,0,0,0.06)]"
+          className="md:hidden fixed bottom-3 inset-x-3.5 z-40 rounded-[26px] border border-sidebar-border/90 bg-sidebar/95 text-sidebar-foreground backdrop-blur-xl px-2 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] shadow-[0_14px_38px_-6px_rgba(6,15,10,0.45)]"
         >
           {isStudent ? (
-            <div className="flex flex-row items-center justify-around px-1 pt-1.5">
+            <div className="flex flex-row items-center justify-around">
               <button
                 type="button"
                 onClick={() => navigate("/")}
-                className={`flex flex-1 flex-col items-center justify-center gap-1 min-h-[50px] rounded-xl text-[10px] font-semibold transition-all duration-200 active:scale-95 ${
+                className={`flex flex-1 flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-2xl text-[10px] font-semibold transition-all duration-200 active:scale-95 ${
                   location.pathname === "/" || location.pathname.startsWith("/class/")
-                    ? "text-foreground"
-                    : "text-muted-foreground"
+                    ? "text-sidebar-foreground"
+                    : "text-sidebar-foreground/65"
                 }`}
               >
                 <span
-                  className={`flex h-7 w-11 items-center justify-center rounded-full transition-colors ${
+                  className={`flex h-7 w-11 items-center justify-center rounded-full transition-all ${
                     location.pathname === "/" || location.pathname.startsWith("/class/")
-                      ? "bg-primary text-primary-foreground shadow-xs"
+                      ? "bg-primary text-primary-foreground shadow-[0_0_16px_hsl(var(--primary)/0.4)]"
                       : ""
                   }`}
                 >
@@ -534,9 +558,9 @@ export function AppLayout() {
               <button
                 type="button"
                 onClick={() => setMobileScannerOpen(true)}
-                className="flex flex-1 flex-col items-center justify-center gap-1 min-h-[50px] rounded-xl text-[10px] font-semibold text-foreground transition-transform active:scale-95"
+                className="flex flex-1 flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-2xl text-[10px] font-bold text-primary transition-transform active:scale-95"
               >
-                <span className="flex h-10 w-12 -mt-3 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-md ring-4 ring-card">
+                <span className="flex h-14 w-14 -mt-6 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[0_8px_24px_hsl(var(--primary)/0.5)] ring-4 ring-background">
                   <QrCode className="h-5 w-5" />
                 </span>
                 <span>Scan QR</span>
@@ -545,14 +569,14 @@ export function AppLayout() {
               <button
                 type="button"
                 onClick={() => setNotifPopoverOpen(true)}
-                className={`relative flex flex-1 flex-col items-center justify-center gap-1 min-h-[50px] rounded-xl text-[10px] font-semibold transition-all duration-200 active:scale-95 ${
-                  notifPopoverOpen ? "text-foreground" : "text-muted-foreground"
+                className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-2xl text-[10px] font-semibold transition-all duration-200 active:scale-95 ${
+                  notifPopoverOpen ? "text-sidebar-foreground" : "text-sidebar-foreground/65"
                 }`}
               >
                 <span className="relative flex h-7 w-11 items-center justify-center rounded-full">
                   <Bell className="h-4 w-4" />
                   {unreadCount > 0 && (
-                    <span className="absolute top-1 right-2.5 h-2 w-2 rounded-full bg-destructive ring-2 ring-card" />
+                    <span className="absolute top-1 right-2.5 h-2 w-2 rounded-full bg-destructive ring-2 ring-sidebar" />
                   )}
                 </span>
                 <span>Alerts</span>
@@ -561,14 +585,14 @@ export function AppLayout() {
               <button
                 type="button"
                 onClick={() => navigate("/settings")}
-                className={`flex flex-1 flex-col items-center justify-center gap-1 min-h-[50px] rounded-xl text-[10px] font-semibold transition-all duration-200 active:scale-95 ${
-                  location.pathname === "/settings" ? "text-foreground" : "text-muted-foreground"
+                className={`flex flex-1 flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-2xl text-[10px] font-semibold transition-all duration-200 active:scale-95 ${
+                  location.pathname === "/settings" ? "text-sidebar-foreground" : "text-sidebar-foreground/65"
                 }`}
               >
                 <span
-                  className={`flex h-7 w-11 items-center justify-center rounded-full transition-colors ${
+                  className={`flex h-7 w-11 items-center justify-center rounded-full transition-all ${
                     location.pathname === "/settings"
-                      ? "bg-primary text-primary-foreground shadow-xs"
+                      ? "bg-primary text-primary-foreground shadow-[0_0_16px_hsl(var(--primary)/0.4)]"
                       : ""
                   }`}
                 >
@@ -578,7 +602,7 @@ export function AppLayout() {
               </button>
             </div>
           ) : (
-            <div className="flex flex-row items-center justify-around px-2 pt-1.5">
+            <div className="flex flex-row items-center justify-around">
               {[
                 { label: "Home", path: "/", icon: Home, active: location.pathname === "/" || location.pathname.startsWith("/institute/") },
                 { label: "Files", path: "/files", icon: FolderOpen, active: location.pathname === "/files" },
@@ -589,13 +613,13 @@ export function AppLayout() {
                   key={path}
                   type="button"
                   onClick={() => navigate(path)}
-                  className={`flex flex-1 flex-col items-center justify-center gap-1 min-h-[50px] rounded-xl text-[10px] font-semibold transition-all duration-200 active:scale-95 ${
-                    active ? "text-foreground" : "text-muted-foreground"
+                  className={`flex flex-1 flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-2xl text-[10px] font-semibold transition-all duration-200 active:scale-95 ${
+                    active ? "text-sidebar-foreground" : "text-sidebar-foreground/65"
                   }`}
                 >
                   <span
-                    className={`flex h-7 w-11 items-center justify-center rounded-full transition-colors ${
-                      active ? "bg-primary text-primary-foreground shadow-xs" : ""
+                    className={`flex h-7 w-11 items-center justify-center rounded-full transition-all ${
+                      active ? "bg-primary text-primary-foreground shadow-[0_0_16px_hsl(var(--primary)/0.4)]" : ""
                     }`}
                   >
                     <Icon className="h-4 w-4" />
@@ -612,44 +636,46 @@ export function AppLayout() {
         )}
       </div>
 
-      {/* Search Command Dialog */ }
-  <CommandDialog open={searchOpen} onOpenChange={setSearchOpen}>
-    <CommandInput placeholder="Search classes, students..." />
-    <CommandList>
-      <CommandEmpty>No results found.</CommandEmpty>
-      <CommandGroup heading="Classes">
-        {classes.slice(0, 5).map((cls) => (
-          <CommandItem
-            key={cls.id}
-            onSelect={() => {
-              navigate(`/institute/${cls.instituteId}/class/${cls.id}`);
-              setSearchOpen(false);
-            }}
-          >
-            <GraduationCap className="mr-2 h-4 w-4" />
-            {cls.name}
-          </CommandItem>
-        ))}
-      </CommandGroup>
-      <CommandGroup heading="Students">
-        {students.slice(0, 5).map((student) => (
-          <CommandItem
-            key={student.id}
-            onSelect={() => {
-              const cls = classes.find((c) => c.id === student.classId);
-              if (cls) {
-                navigate(`/institute/${cls.instituteId}/class/${cls.id}?tab=analytics&studentId=${student.id}`);
-              }
-              setSearchOpen(false);
-            }}
-          >
-            <User className="mr-2 h-4 w-4" />
-            {student.name}
-          </CommandItem>
-        ))}
-      </CommandGroup>
-    </CommandList>
-  </CommandDialog>
+      {/* Teacher Search Command Dialog */}
+      {!isStudent && (
+        <CommandDialog open={searchOpen} onOpenChange={setSearchOpen}>
+          <CommandInput placeholder="Search classes, students..." />
+          <CommandList>
+            <CommandEmpty>No results found.</CommandEmpty>
+            <CommandGroup heading="Classes">
+              {classes.slice(0, 5).map((cls) => (
+                <CommandItem
+                  key={cls.id}
+                  onSelect={() => {
+                    navigate(`/institute/${cls.instituteId}/class/${cls.id}`);
+                    setSearchOpen(false);
+                  }}
+                >
+                  <GraduationCap className="mr-2 h-4 w-4" />
+                  {cls.name}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+            <CommandGroup heading="Students">
+              {students.slice(0, 5).map((student) => (
+                <CommandItem
+                  key={student.id}
+                  onSelect={() => {
+                    const cls = classes.find((c) => c.id === student.classId);
+                    if (cls) {
+                      navigate(`/institute/${cls.instituteId}/class/${cls.id}?tab=analytics&studentId=${student.id}`);
+                    }
+                    setSearchOpen(false);
+                  }}
+                >
+                  <User className="mr-2 h-4 w-4" />
+                  {student.name}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </CommandDialog>
+      )}
 
   <ResponsiveDialog open={!!selectedNotif} onOpenChange={(open) => !open && setSelectedNotif(null)}>
     <ResponsiveDialogContent className="sm:max-w-md">

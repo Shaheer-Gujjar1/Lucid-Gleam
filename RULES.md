@@ -11,3 +11,4 @@
    - **End-of-Reply Note:** End every reply with 1–2 lines stating what was skipped or not checked and any risk.
 5. **End-of-Prompt Memory & Changelog Check:** At the end of every prompt's execution, update `CHANGELOG.md` if any code, UI, or feature changed; only update `MEMORIES.md` when project architecture, conventions, design system, or pending-issue status changes meaningfully.
 6. **No Automatic Commits:** Never make any git commits automatically; committing is strictly reserved for the user only.
+7. **Phased Work Requires Explicit Approval:** Whenever a task is broken into phases or batches, never start the next phase/batch without the user's explicit permission.

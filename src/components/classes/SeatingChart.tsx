@@ -5,12 +5,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+  ResponsiveDialog,
+  ResponsiveDialogContent,
+  ResponsiveDialogHeader,
+  ResponsiveDialogTitle,
+  ResponsiveDialogTrigger,
+} from "@/components/ui/responsive-dialog";
 import {
   Select,
   SelectContent,
@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 import { getStudentsByClass, Student } from "@/lib/db";
+import { UserAvatar } from "@/components/ui/user-avatar";
 import { Grid3X3, Save, RotateCcw, Settings, Users } from "lucide-react";
 
 interface Seat {
@@ -162,23 +163,50 @@ export function SeatingChart({ classId }: SeatingChartProps) {
 
   return (
     <div className="space-y-6">
+      {/* Mobile Deep Forest Seating Summary Card */}
+      <div className="md:hidden relative overflow-hidden rounded-[24px] bg-sidebar text-sidebar-foreground p-5 border border-sidebar-border shadow-lg">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-primary/15 blur-2xl" />
+        <div className="relative flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">
+              03 · Classroom Grid
+            </p>
+            <h2 className="font-display text-lg font-extrabold tracking-tight mt-0.5">
+              {rows} × {cols} Layout ({rows * cols} Seats)
+            </h2>
+            <p className="text-xs text-sidebar-foreground/70 mt-0.5">
+              {getUnassignedStudents().length} unassigned students
+            </p>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            onClick={saveArrangement}
+            className="shrink-0 rounded-full bg-primary text-primary-foreground hover:bg-primary/90 gap-1 px-3.5 h-9 text-xs font-bold"
+          >
+            <Save className="h-3.5 w-3.5" />
+            Save
+          </Button>
+        </div>
+      </div>
+
       <div className="flex items-center justify-between flex-wrap gap-4">
         <h2 className="text-xl font-semibold text-foreground flex items-center gap-2">
           <Grid3X3 className="h-5 w-5" />
           Seating Chart
         </h2>
         <div className="flex gap-2">
-          <Dialog open={isConfigOpen} onOpenChange={setIsConfigOpen}>
-            <DialogTrigger asChild>
+          <ResponsiveDialog open={isConfigOpen} onOpenChange={setIsConfigOpen}>
+            <ResponsiveDialogTrigger>
               <Button variant="outline" className="gap-2">
                 <Settings className="h-4 w-4" />
                 Configure
               </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Configure Classroom Layout</DialogTitle>
-              </DialogHeader>
+            </ResponsiveDialogTrigger>
+            <ResponsiveDialogContent className="sm:max-w-md">
+              <ResponsiveDialogHeader>
+                <ResponsiveDialogTitle>Configure Classroom Layout</ResponsiveDialogTitle>
+              </ResponsiveDialogHeader>
               <div className="space-y-4 py-4">
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
@@ -209,8 +237,8 @@ export function SeatingChart({ classId }: SeatingChartProps) {
                   Apply Layout
                 </Button>
               </div>
-            </DialogContent>
-          </Dialog>
+            </ResponsiveDialogContent>
+          </ResponsiveDialog>
           <Button variant="outline" onClick={autoAssign} className="gap-2">
             <Users className="h-4 w-4" />
             Auto Assign
@@ -232,11 +260,11 @@ export function SeatingChart({ classId }: SeatingChartProps) {
             <CardHeader className="text-center border-b border-border">
               <CardTitle className="text-muted-foreground">Front of Classroom (Teacher's Desk)</CardTitle>
             </CardHeader>
-            <CardContent className="pt-6">
+            <CardContent className="pt-6 overflow-x-auto">
               <div
-                className="grid gap-2"
+                className="grid gap-2 min-w-max sm:min-w-0"
                 style={{
-                  gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+                  gridTemplateColumns: `repeat(${cols}, minmax(56px, 1fr))`,
                 }}
               >
                 {Array.from({ length: rows }).map((_, row) =>
@@ -260,17 +288,13 @@ export function SeatingChart({ classId }: SeatingChartProps) {
                       >
                         {student ? (
                           <>
-                            {student.photo ? (
-                              <img
-                                src={student.photo}
-                                alt={student.name}
-                                className="h-8 w-8 rounded-full object-cover mb-1"
-                              />
-                            ) : (
-                              <div className="h-8 w-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-bold mb-1">
-                                {student.name.charAt(0)}
-                              </div>
-                            )}
+                            <UserAvatar
+                              photoURL={student.photo}
+                              name={student.name}
+                              email={student.email}
+                              className="h-8 w-8 mb-1"
+                              textClassName="text-xs"
+                            />
                             <span className="text-xs font-medium text-foreground truncate w-full">
                               {student.name.split(" ")[0]}
                             </span>
@@ -279,7 +303,8 @@ export function SeatingChart({ classId }: SeatingChartProps) {
                                 e.stopPropagation();
                                 clearSeat(row, col);
                               }}
-                              className="absolute -top-1 -right-1 h-5 w-5 rounded-full bg-destructive text-destructive-foreground text-xs flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity"
+                              aria-label="Clear seat"
+                              className="absolute -top-1 -right-1 h-5 w-5 rounded-full bg-destructive text-destructive-foreground text-xs flex items-center justify-center opacity-90 sm:opacity-0 sm:hover:opacity-100 transition-opacity"
                             >
                               ×
                             </button>
@@ -322,17 +347,13 @@ export function SeatingChart({ classId }: SeatingChartProps) {
                         }
                       `}
                     >
-                      {student.photo ? (
-                        <img
-                          src={student.photo}
-                          alt={student.name}
-                          className="h-8 w-8 rounded-full object-cover"
-                        />
-                      ) : (
-                        <div className="h-8 w-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-bold">
-                          {student.name.charAt(0)}
-                        </div>
-                      )}
+                      <UserAvatar
+                        photoURL={student.photo}
+                        name={student.name}
+                        email={student.email}
+                        className="h-8 w-8"
+                        textClassName="text-xs"
+                      />
                       <span className="text-sm font-medium truncate">{student.name}</span>
                     </div>
                   ))

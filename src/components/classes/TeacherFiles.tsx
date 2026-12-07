@@ -178,7 +178,31 @@ export function TeacherFiles({ classId }: TeacherFilesProps) {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-end">
+      {/* Mobile Deep Forest Personal Files Hero */}
+      <div className="md:hidden relative overflow-hidden rounded-[24px] bg-sidebar text-sidebar-foreground p-5 border border-sidebar-border shadow-lg">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-primary/15 blur-2xl" />
+        <div className="relative flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">
+              Class Materials
+            </p>
+            <h2 className="font-display text-lg font-extrabold tracking-tight mt-0.5">
+              {files.length} Personal {files.length === 1 ? "File" : "Files"}
+            </h2>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => fileInputRef.current?.click()}
+            className="shrink-0 rounded-full bg-primary text-primary-foreground hover:bg-primary/90 gap-1.5 px-3.5 h-9 text-xs font-bold"
+          >
+            <Upload className="h-3.5 w-3.5" />
+            Upload
+          </Button>
+        </div>
+      </div>
+
+      <div className="hidden md:flex justify-end">
         <input
           ref={fileInputRef}
           type="file"
@@ -208,11 +232,11 @@ export function TeacherFiles({ classId }: TeacherFilesProps) {
           {files.map((file) => {
             const FileIcon = getFileIcon(file.type);
             return (
-              <Card key={file.id} className="group border-none shadow-lg">
+              <Card key={file.id} className="group hover-lift">
                 <CardContent className="p-4">
                   <div className="flex items-start gap-3">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-muted">
-                      <FileIcon className="h-6 w-6 text-muted-foreground" />
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sidebar text-primary">
+                      <FileIcon className="h-5 w-5" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="font-medium text-foreground truncate" title={file.name}>

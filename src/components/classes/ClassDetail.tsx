@@ -182,16 +182,16 @@ export function ClassDetail({ institute, classData, onBack }: ClassDetailProps) 
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      <div className="flex items-start gap-3 pb-3 sm:pb-4 border-b border-border">
-        <Button variant="ghost" size="icon" onClick={onBack} className="hidden md:inline-flex mt-1 shrink-0 text-muted-foreground hover:text-foreground">
+      <div className="hidden md:flex items-start gap-3 pb-4 border-b border-border">
+        <Button variant="ghost" size="icon" onClick={onBack} className="mt-1 shrink-0 text-muted-foreground hover:text-foreground">
           <ArrowLeft className="h-4 w-4" />
         </Button>
         <div className="flex-1 min-w-0">
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground mb-1">
             {institute.name}
           </p>
-          <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight">{classData.name}</h1>
+          <div className="flex items-center gap-3 flex-wrap">
+            <h1 className="text-3xl font-extrabold text-foreground tracking-tight">{classData.name}</h1>
             {classData.subject && (
               <Badge variant="secondary" className="text-xs font-medium">{classData.subject}</Badge>
             )}
@@ -199,13 +199,26 @@ export function ClassDetail({ institute, classData, onBack }: ClassDetailProps) 
         </div>
       </div>
 
+      {/* Compact Mobile Class Context Strip */}
+      <div className="md:hidden flex items-center justify-between gap-2 px-1">
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground truncate">
+            {institute.name}
+          </p>
+          <h1 className="text-lg font-extrabold text-foreground tracking-tight truncate">{classData.name}</h1>
+        </div>
+        {classData.subject && (
+          <Badge variant="secondary" className="text-[11px] font-medium shrink-0">{classData.subject}</Badge>
+        )}
+      </div>
+
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        {/* Mobile Section Switcher Trigger + 3x3 Grid Bottom Sheet */}
-        <div className="md:hidden">
+        {/* Sticky Mobile Section Switcher + Horizontal Quick-Jump Pills + 3x3 Grid Bottom Sheet */}
+        <div className="md:hidden sticky top-[56px] z-20 -mx-4 px-4 pt-1.5 pb-2 bg-background/90 backdrop-blur-md border-b border-border/50 space-y-2">
           <button
             type="button"
             onClick={() => setSectionsOpen(true)}
-            className="flex w-full min-h-[48px] items-center justify-between gap-3 rounded-2xl border border-border bg-card px-3.5 py-2.5 text-left shadow-2xs active:scale-[0.99] transition-transform"
+            className="flex w-full min-h-[46px] items-center justify-between gap-3 rounded-2xl border border-border bg-card px-3.5 py-2 text-left shadow-2xs active:scale-[0.99] transition-transform"
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
@@ -219,10 +232,32 @@ export function ClassDetail({ institute, classData, onBack }: ClassDetailProps) 
               </div>
             </div>
             <span className="inline-flex items-center gap-1 rounded-xl bg-muted px-2.5 py-1.5 text-xs font-semibold text-foreground shrink-0">
-              <span>Sections</span>
+              <span>All 9</span>
               <ChevronDown className="h-3.5 w-3.5" />
             </span>
           </button>
+
+          {/* 1-Tap Horizontal Quick-Jump Pill Strip */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar snap-x pb-0.5">
+            {WORKFLOW_TABS.map(({ value, step, label }) => {
+              const isActive = activeTab === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setActiveTab(value)}
+                  className={`snap-start shrink-0 inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-all active:scale-95 ${
+                    isActive
+                      ? "bg-sidebar text-primary border border-sidebar-border shadow-xs"
+                      : "bg-card text-muted-foreground border border-border hover:text-foreground"
+                  }`}
+                >
+                  {step && <span className="font-mono text-[10px] opacity-75">{step}</span>}
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
 
           <Drawer open={sectionsOpen} onOpenChange={setSectionsOpen}>
             <DrawerContent className="px-4 pb-6">
