@@ -5,11 +5,16 @@ const config: CapacitorConfig = {
   appName: "Mark Me",
   webDir: "dist",
   server: {
-    url: "https://m-arkme.netlify.app",
-    cleartext: false,
+    androidScheme: "https",
   },
   android: {
     allowMixedContent: false,
+  },
+  plugins: {
+    FirebaseAuthentication: {
+      skipNativeAuth: true,
+      providers: ["google.com"],
+    },
   },
 };
 

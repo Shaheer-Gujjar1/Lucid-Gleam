@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "587906651869",
+    "project_id": "markme-7194b",
+    "storage_bucket": "markme-7194b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:587906651869:android:ac471a8ed3074ec8166d34",
+        "android_client_info": {
+          "package_name": "com.lumenlab.markme"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "587906651869-r943knpu1r9rbgm8usi8ruan12114f3c.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyACRKdypEI06wNS-q1HEMqte71yNFqM4Ag"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "587906651869-r943knpu1r9rbgm8usi8ruan12114f3c.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

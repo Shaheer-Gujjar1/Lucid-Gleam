@@ -5,8 +5,12 @@ import {
   signOut as firebaseSignOut,
   onAuthStateChanged,
   deleteUser,
+  GoogleAuthProvider,
+  signInWithCredential,
   User,
 } from "firebase/auth";
+import { Capacitor } from "@capacitor/core";
+import { FirebaseAuthentication } from "@capacitor-firebase/authentication";
 import { auth, googleProvider } from "./firebase";
 import { isSapId } from "./studentUtils";
 
@@ -139,9 +143,23 @@ export async function signInWithGoogleUOL(): Promise<AuthProfile | null> {
     throw new Error(`Too many sign-in attempts. Please wait ${waitSec}s and try again.`);
   }
 
-  let result;
+  let signedInUser: User | null = null;
   try {
-    result = await signInWithPopup(auth, googleProvider);
+    if (Capacitor.isNativePlatform()) {
+      const nativeResult = await FirebaseAuthentication.signInWithGoogle();
+      const idToken = nativeResult.credential?.idToken;
+      if (!idToken) {
+        throw new Error(
+          "Google Sign-In could not complete in the app. Ensure android/app/google-services.json is configured."
+        );
+      }
+      const credential = GoogleAuthProvider.credential(idToken);
+      const result = await signInWithCredential(auth, credential);
+      signedInUser = result.user;
+    } else {
+      const result = await signInWithPopup(auth, googleProvider);
+      signedInUser = result.user;
+    }
   } catch (err) {
     recordFailedSignInAttempt();
     const code =
@@ -152,8 +170,9 @@ export async function signInWithGoogleUOL(): Promise<AuthProfile | null> {
       throw new Error("Too many sign-in attempts. Please wait a minute and try again.");
     }
     if (
-      code === "auth/popup-blocked" ||
-      code === "auth/operation-not-supported-in-this-environment"
+      !Capacitor.isNativePlatform() &&
+      (code === "auth/popup-blocked" ||
+        code === "auth/operation-not-supported-in-this-environment")
     ) {
       await signInWithRedirect(auth, googleProvider);
       return null;
@@ -167,12 +186,15 @@ export async function signInWithGoogleUOL(): Promise<AuthProfile | null> {
     throw err;
   }
 
-  const profile = buildAuthProfile(result.user);
+  const profile = buildAuthProfile(signedInUser);
   if (!profile) {
     recordFailedSignInAttempt();
+    if (Capacitor.isNativePlatform()) {
+      await FirebaseAuthentication.signOut().catch(() => {});
+    }
     try {
       // Remove unauthorized user record from Firebase Auth immediately
-      await deleteUser(result.user);
+      await deleteUser(signedInUser);
     } catch {
       await firebaseSignOut(auth);
     }
@@ -190,6 +212,9 @@ export async function signOutUser(): Promise<void> {
     sessionStorage.removeItem(DEMO_STORAGE_KEY);
   } catch {
     // Ignore
+  }
+  if (Capacitor.isNativePlatform()) {
+    await FirebaseAuthentication.signOut().catch(() => {});
   }
   await firebaseSignOut(auth);
 }

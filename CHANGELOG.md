@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Android / Capacitor
+- **Native In-App Google Sign-In & Transparent Launcher Icons:** Installed `@capacitor-firebase/authentication` (`skipNativeAuth: true`) and updated `src/lib/auth.ts` to use Android's native in-app Google Account Picker (`signInWithCredential`) on `Capacitor.isNativePlatform()` instead of redirecting to an external browser; removed the white background from `public/logo.png` and generated all `mdpi`–`xxxhdpi` Android `ic_launcher`, `ic_launcher_round`, and `ic_launcher_foreground` icons on a Deep Forest (`#15221B`) adaptive background.
+- **Offline-First Bundled Android App (`capacitor.config.ts`):** Removed remote `server.url` and configured `server.androidScheme: "https"` with `webDir: "dist"` so the Android APK bundles local assets directly and launches offline without "site unreachable" errors, syncing queued changes automatically once connectivity returns; added `"cap:sync"` script to `package.json`.
 - **Capacitor Android Wrapper (`capacitor.config.ts` & `android/`):** Added `@capacitor/core`, `@capacitor/cli`, and `@capacitor/android`, configured `capacitor.config.ts` (`appId: "com.lumenlab.markme"`, `server.url: "https://m-arkme.netlify.app"`, `cleartext: false`) for automatic live updates from Netlify, generated the `android/` native project, and added `CAMERA` permission to `android/app/src/main/AndroidManifest.xml`.
 
 ### Security Hardening
