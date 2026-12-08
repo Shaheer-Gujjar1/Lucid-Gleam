@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "587906651869-6ql31u93dimle9fipaan8tol1vngtpt5.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.lumenlab.markme",
+            "certificate_hash": "e9692eb210f5a1cd57590ab095f6012b417df121"
+          }
+        },
+        {
           "client_id": "587906651869-r943knpu1r9rbgm8usi8ruan12114f3c.apps.googleusercontent.com",
           "client_type": 3
         }
