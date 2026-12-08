@@ -3,7 +3,11 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Capacitor } from "@capacitor/core";
+import { App as CapApp } from "@capacitor/app";
+import { StatusBar, Style } from "@capacitor/status-bar";
+import { toast } from "sonner";
 import { AppLayout } from "./components/layout/AppLayout";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { startOfflineSyncListener } from "./lib/offlineSyncQueue";
@@ -45,6 +49,48 @@ function applyPersistedSettings() {
 }
 
 applyPersistedSettings();
+
+function NativeAppHandler() {
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+
+    StatusBar.setOverlaysWebView({ overlay: false }).catch(() => {});
+    StatusBar.setBackgroundColor({ color: "#15221B" }).catch(() => {});
+    StatusBar.setStyle({ style: Style.Dark }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+
+    let lastBackPress = 0;
+    const listenerPromise = CapApp.addListener("backButton", ({ canGoBack }) => {
+      if (location.pathname !== "/" && location.pathname !== "/login" && canGoBack) {
+        navigate(-1);
+        return;
+      }
+      if (location.pathname !== "/" && location.pathname !== "/login") {
+        navigate("/", { replace: true });
+        return;
+      }
+      const now = Date.now();
+      if (now - lastBackPress < 2000) {
+        CapApp.exitApp();
+      } else {
+        lastBackPress = now;
+        toast.info("Press back again to exit");
+      }
+    });
+
+    return () => {
+      void listenerPromise.then((handle) => handle.remove());
+    };
+  }, [location.pathname, navigate]);
+
+  return null;
+}
 
 function AppRoutes() {
   const { profile, loading } = useAuth();
@@ -125,6 +171,7 @@ const App = () => {
           <Sonner />
           <AuthProvider>
             <BrowserRouter>
+              <NativeAppHandler />
               <AppRoutes />
             </BrowserRouter>
           </AuthProvider>

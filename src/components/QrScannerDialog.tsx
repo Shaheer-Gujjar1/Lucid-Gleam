@@ -50,6 +50,7 @@ export function QrScannerDialog({
   const navigate = useNavigate();
   const { profile } = useAuth();
   const [scannerAttempt, setScannerAttempt] = useState(0);
+  const [cameraStarting, setCameraStarting] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [torchSupported, setTorchSupported] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
@@ -70,6 +71,7 @@ export function QrScannerDialog({
     };
 
     if (!open) {
+      setCameraStarting(false);
       setCameraError(null);
       setTorchOn(false);
       setTorchSupported(false);
@@ -80,22 +82,15 @@ export function QrScannerDialog({
     let processing = false;
     let activeScanner: Html5Qrcode | null = null;
 
-    const timer = setTimeout(async () => {
+    setCameraStarting(true);
+    setCameraError(null);
+    setTorchOn(false);
+    setTorchSupported(false);
+
+    const frameId = requestAnimationFrame(async () => {
       if (cancelled) return;
-      setCameraError(null);
-      setTorchOn(false);
-      setTorchSupported(false);
 
       try {
-        try {
-          const detected = await Html5Qrcode.getCameras();
-          if (!cancelled) {
-            setHasMultipleCameras(detected.length > 1);
-          }
-        } catch {
-          // Ignore enumeration failure before permission grant
-        }
-
         const scanner = new Html5Qrcode(readerId);
         activeScanner = scanner;
         scannerRef.current = scanner;
@@ -140,7 +135,7 @@ export function QrScannerDialog({
           }
         };
 
-        const scanConfig = { fps: 10, qrbox: { width: 220, height: 220 } };
+        const scanConfig = { fps: 15, qrbox: { width: 220, height: 220 } };
         const preferredFacing = useFrontCamera ? "user" : "environment";
 
         try {
@@ -160,22 +155,34 @@ export function QrScannerDialog({
           return;
         }
 
+        setCameraStarting(false);
+
         try {
           const capabilities = scanner.getRunningTrackCapabilities?.() as TorchCapabilities | undefined;
           setTorchSupported(Boolean(capabilities?.torch));
         } catch {
           setTorchSupported(false);
         }
+
+        // Enumerate cameras in background after stream is live so startup never stalls
+        Html5Qrcode.getCameras()
+          .then((detected) => {
+            if (!cancelled) {
+              setHasMultipleCameras(detected.length > 1);
+            }
+          })
+          .catch(() => {});
       } catch {
         if (!cancelled) {
+          setCameraStarting(false);
           setCameraError("Camera access is unavailable or was denied.");
         }
       }
-    }, 150);
+    });
 
     return () => {
       cancelled = true;
-      clearTimeout(timer);
+      cancelAnimationFrame(frameId);
       const scanner = activeScanner || scannerRef.current;
       scannerRef.current = null;
       void stopSafely(scanner);
@@ -289,6 +296,15 @@ export function QrScannerDialog({
 
                   {/* Animated Laser Scan Line */}
                   <div className="animate-qr-laser absolute left-2 right-2 top-0 h-[2px] rounded-full bg-gradient-to-r from-transparent via-primary to-transparent shadow-[0_0_14px_2px_hsl(var(--primary)/0.85)]" />
+
+                  {cameraStarting && (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-sidebar/60 backdrop-blur-[2px] rounded-2xl">
+                      <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                      <span className="text-[11px] font-semibold text-sidebar-foreground/90">
+                        Starting camera…
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

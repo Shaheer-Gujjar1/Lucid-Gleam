@@ -87,6 +87,9 @@ export default function LoginPage() {
                 </span>
                 <ArrowUpRight className="h-4 w-4 opacity-80" />
               </Button>
+              <p className="text-[11px] text-center text-muted-foreground">
+                Choose your <span className="font-mono">@uol.edu.pk</span> or <span className="font-mono">@student.uol.edu.pk</span> account
+              </p>
 
               {import.meta.env.DEV && (
                 <div className="space-y-2.5">
