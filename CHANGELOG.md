@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Cloud Sync & Architecture
+- **Teacher Institutes, Classes & Students Cloud Sync (`teacherCloudSync.ts`, `db.ts`, `firestore.rules`):** Added `src/lib/teacherCloudSync.ts` to sync each teacher's `institutes`, `classes` (schedules, subjects, seating charts), and enrolled `students` to Firestore (`teacherInstitutes`, `teacherClasses`, `teacherStudents` scoped strictly to `teacherEmail` in `firestore.rules`) with offline-first IndexedDB caching and automatic upload of pre-existing local records; teacher/student files remain local in IndexedDB as requested.
+- **Removed Local Backup/Restore:** Deleted `src/components/classes/BackupRestore.tsx` and removed the `Data Management` tab from `SettingsPage.tsx`.
+
 ### Android / Capacitor
 - **Android Status Bar, Hardware Back Navigation & Login Hint:** Installed `@capacitor/app` and `@capacitor/status-bar`; configured `StatusBar.setOverlaysWebView({ overlay: false })` with Deep Forest (`#15221B`) status bar and updated `AppLayout.tsx` mobile header (`min-h-[56px]`, `pt-[max(0.25rem,env(safe-area-inset-top))]`) so the top bar never overlaps the system status bar; added native Android hardware back button handling (`navigate(-1)` on nested pages and double-back-to-exit toast on root routes); added UOL domain selection hint on `LoginPage.tsx`.
 - **Native In-App Google Sign-In & Transparent Launcher Icons:** Installed `@capacitor-firebase/authentication` (`skipNativeAuth: true`) and updated `src/lib/auth.ts` to use Android's native in-app Google Account Picker (`signInWithCredential`) on `Capacitor.isNativePlatform()` instead of redirecting to an external browser; removed the white background from `public/logo.png` and generated all `mdpi`–`xxxhdpi` Android `ic_launcher`, `ic_launcher_round`, and `ic_launcher_foreground` icons on a Deep Forest (`#15221B`) adaptive background.
@@ -9,6 +13,7 @@
 - **Capacitor Android Wrapper (`capacitor.config.ts` & `android/`):** Added `@capacitor/core`, `@capacitor/cli`, and `@capacitor/android`, configured `capacitor.config.ts` (`appId: "com.lumenlab.markme"`, `server.url: "https://m-arkme.netlify.app"`, `cleartext: false`) for automatic live updates from Netlify, generated the `android/` native project, and added `CAMERA` permission to `android/app/src/main/AndroidManifest.xml`.
 
 ### Security Hardening
+- **12-Minute Teacher Inactivity Auto-Logout (`AuthContext.tsx`):** Added `TEACHER_INACTIVITY_TIMEOUT_MS` (`12` minutes) in `AuthContext.tsx` tracking user activity (`pointerdown`, `keydown`, `touchstart`, `scroll`, `mousemove`, plus `visibilitychange`/`focus` wake checks) so inactive teacher sessions automatically sign out and redirect to `/login`; student sessions remain persistent until manual sign-out.
 - **Production Checklist Hardening (Validation, Rate-Limiting, Error Boundary, Hosting & Skeletons):**
   - Strengthened `firestore.rules` with server-side type, string-length, range, and enum validation (`isValidString`, score `0..1000`, task maxScore `1..100`, lectureNumber `1..50`, blacklist `1..4`, behaviour rating/delta validation).
   - Added client sign-in rate limiting/cooldown (`5` failed attempts / `60s` -> `30s` cooldown) in `src/lib/auth.ts`; disabled source maps and stripped `console.*` / `debugger` in production builds (`vite.config.ts`).
@@ -29,6 +34,9 @@
 - **ResponsiveDialog Consistency:** Converted the remaining plain `<Dialog>` modals in `ClassAttendance.tsx` (QR Attendance), `ClassStudents.tsx` (QR Enrollment), and `MarksSheet.tsx` (Configure Marks Sheet) to `ResponsiveDialog` bottom sheets on mobile.
 
 ### Fixes
+- **QR Enrollment Transaction Fix (`firestore.rules`, `qrEnrollment.ts`):** Fixed `NullPointerError` / `permission-denied` ("Failed to process QR code") when students send a new join request or attendance scan inside a Firestore transaction by allowing `get` on non-existent `joinRequests/{requestId}` and `attendanceScans/{scanId}` documents scoped to `.*_${email()}`; added clearer permission error messages in `qrEnrollment.ts`.
+- **Demo Teacher Only (`LoginPage.tsx`, `auth.ts`):** Re-enabled the `Continue as Demo Teacher` option on `LoginPage` while keeping Demo Student disabled.
+- **Role-Separated Student Settings (`SettingsPage.tsx`):** Added a dedicated Student Settings view when `profile.role === "student"` showing the student's Deep Forest Account card (with `UserAvatar` & Sign Out), Appearance (`Dark Mode`, `Compact View`), and Notification Preferences, hiding teacher-only Attendance Policy (`Count Excused as Present`, `Late Threshold %`), `Grading Scales`, and `Data Management` tabs.
 - **Synced Dark Mode Toggle (`useDarkMode`):** Created shared `useDarkMode` hook (`src/hooks/useDarkMode.ts`) and wired it into both `AppLayout`/`AppSidebar` and `SettingsPage` so toggling Dark Mode from either the side panel or Settings immediately updates both controls and `localStorage`.
 
 ### Design & UI Overhaul

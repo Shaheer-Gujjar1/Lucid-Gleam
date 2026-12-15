@@ -48,10 +48,12 @@ service cloud.firestore {
     }
 
     // Join Requests:
-    // - Students can read only their own requests and create `pending` requests with a consumed join token.
+    // - Students can read only their own requests (including `get` on non-existent docs inside tx)
+    //   and create `pending` requests with a consumed join token.
     // - Only teachers can approve, reject, kick, or delete requests.
     match /joinRequests/{requestId} {
-      allow read: if isTeacher() || (isStudent() && resource.data.studentEmail == email());
+      allow get: if isTeacher() || (isStudent() && (resource == null ? requestId.matches('.*_' + email()) : resource.data.studentEmail == email()));
+      allow list: if isTeacher() || (isStudent() && resource.data.studentEmail == email());
       allow create: if isTeacher() || (
         isStudent() &&
         requestId == request.resource.data.classId + '_' + email() &&
@@ -95,11 +97,12 @@ service cloud.firestore {
     }
 
     // Attendance Scans:
-    // - Students can read only their own scans and create a scan ONLY in the same transaction
-    //   that consumes a genuine teacher-issued attendance QR token for that exact lecture.
+    // - Students can read only their own scans (including `get` on non-existent docs inside tx)
+    //   and create a scan ONLY in the same transaction that consumes a genuine teacher-issued token.
     // - Only teachers can modify or delete attendance records.
     match /attendanceScans/{scanId} {
-      allow read: if isTeacher() || (isStudent() && resource.data.studentEmail == email());
+      allow get: if isTeacher() || (isStudent() && (resource == null ? scanId.matches('.*_' + email()) : resource.data.studentEmail == email()));
+      allow list: if isTeacher() || (isStudent() && resource.data.studentEmail == email());
       allow create: if isTeacher() || (
         isStudent() &&
         scanId == request.resource.data.classId + '_' + request.resource.data.date + '_' + string(request.resource.data.lectureNumber) + '_' + email() &&
@@ -188,6 +191,33 @@ service cloud.firestore {
       allow read: if isUOLMember();
       allow create, update: if isTeacher() && isValidString(request.resource.data.name, 150);
       allow delete: if isTeacher();
+    }
+
+    // Teacher-scoped cloud collections (Institutes, Classes, Enrolled Students)
+    match /teacherInstitutes/{instId} {
+      allow read: if isTeacher() && resource.data.teacherEmail == email();
+      allow create: if isTeacher() &&
+        request.resource.data.teacherEmail == email() &&
+        isValidString(request.resource.data.name, 150);
+      allow update, delete: if isTeacher() && resource.data.teacherEmail == email();
+    }
+
+    match /teacherClasses/{classId} {
+      allow read: if isTeacher() && resource.data.teacherEmail == email();
+      allow create: if isTeacher() &&
+        request.resource.data.teacherEmail == email() &&
+        isValidString(request.resource.data.name, 150) &&
+        isValidString(request.resource.data.instituteId, 120);
+      allow update, delete: if isTeacher() && resource.data.teacherEmail == email();
+    }
+
+    match /teacherStudents/{studentId} {
+      allow read: if isTeacher() && resource.data.teacherEmail == email();
+      allow create: if isTeacher() &&
+        request.resource.data.teacherEmail == email() &&
+        isValidString(request.resource.data.name, 100) &&
+        isValidString(request.resource.data.classId, 120);
+      allow update, delete: if isTeacher() && resource.data.teacherEmail == email();
     }
 
     // Deny all other collections by default

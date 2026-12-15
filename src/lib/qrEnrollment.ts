@@ -233,7 +233,18 @@ export async function consumeAndSendJoinRequest(params: {
       });
     }
   } catch (err) {
-    if (usedFirestore) throw err;
+    if (usedFirestore) {
+      const code =
+        err && typeof err === "object" && "code" in err
+          ? String((err as { code?: string }).code)
+          : "";
+      if (code === "permission-denied") {
+        throw new Error(
+          "Unable to verify QR code permissions. Please ensure you are signed in with your UOL student account and try again."
+        );
+      }
+      throw err;
+    }
     if (err && typeof err === "object" && "code" in err && (err as { code?: string }).code === "permission-denied") {
       firestoreDenied = true;
     }
@@ -704,7 +715,18 @@ export async function consumeAttendanceQr(params: {
       });
     }
   } catch (err) {
-    if (usedFirestore) throw err;
+    if (usedFirestore) {
+      const code =
+        err && typeof err === "object" && "code" in err
+          ? String((err as { code?: string }).code)
+          : "";
+      if (code === "permission-denied") {
+        throw new Error(
+          "Unable to verify attendance QR permissions. Please ensure you are signed in with your UOL student account and try again."
+        );
+      }
+      throw err;
+    }
     if (err && typeof err === "object" && "code" in err && (err as { code?: string }).code === "permission-denied") {
       firestoreDenied = true;
     }

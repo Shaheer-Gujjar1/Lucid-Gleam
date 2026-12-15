@@ -1,6 +1,15 @@
 import { openDB, DBSchema, IDBPDatabase } from 'idb';
 import { emitDataChange } from './dataEvents';
 import { validateBehaviourComment } from './marksBudget';
+import {
+  deleteClassFromCloud,
+  deleteInstituteFromCloud,
+  deleteStudentFromCloud,
+  ensureTeacherCloudSynced,
+  pushClassToCloud,
+  pushInstituteToCloud,
+  pushStudentToCloud,
+} from './teacherCloudSync';
 
 export interface Institute {
   id: string;
@@ -268,13 +277,33 @@ export function getDB() {
   return dbPromise;
 }
 
+async function syncTeacherData(): Promise<void> {
+  const db = await getDB();
+  await ensureTeacherCloudSynced({
+    getLocalInstitutes: () => db.getAll('institutes'),
+    putInstitute: async (inst) => {
+      await db.put('institutes', inst);
+    },
+    getLocalClasses: () => db.getAll('classes'),
+    putClass: async (cls) => {
+      await db.put('classes', cls);
+    },
+    getLocalStudents: () => db.getAll('students'),
+    putStudent: async (student) => {
+      await db.put('students', student);
+    },
+  });
+}
+
 // Institute operations
 export async function getAllInstitutes(): Promise<Institute[]> {
+  await syncTeacherData();
   const db = await getDB();
   return db.getAll('institutes');
 }
 
 export async function getInstitute(id: string): Promise<Institute | undefined> {
+  await syncTeacherData();
   const db = await getDB();
   return db.get('institutes', id);
 }
@@ -287,6 +316,7 @@ export async function addInstitute(institute: Omit<Institute, 'id' | 'createdAt'
     createdAt: new Date(),
   };
   await db.add('institutes', newInstitute);
+  pushInstituteToCloud(newInstitute);
   emitDataChange('institute', 'add', newInstitute.id);
   return newInstitute;
 }
@@ -294,6 +324,7 @@ export async function addInstitute(institute: Omit<Institute, 'id' | 'createdAt'
 export async function updateInstitute(institute: Institute): Promise<Institute> {
   const db = await getDB();
   await db.put('institutes', institute);
+  pushInstituteToCloud(institute);
   emitDataChange('institute', 'update', institute.id);
   return institute;
 }
@@ -306,21 +337,25 @@ export async function deleteInstitute(id: string): Promise<void> {
     await deleteClass(cls.id);
   }
   await db.delete('institutes', id);
+  deleteInstituteFromCloud(id);
   emitDataChange('institute', 'delete', id);
 }
 
 // Class operations
 export async function getAllClasses(): Promise<Class[]> {
+  await syncTeacherData();
   const db = await getDB();
   return db.getAll('classes');
 }
 
 export async function getClassesByInstitute(instituteId: string): Promise<Class[]> {
+  await syncTeacherData();
   const db = await getDB();
   return db.getAllFromIndex('classes', 'by-institute', instituteId);
 }
 
 export async function getClass(id: string): Promise<Class | undefined> {
+  await syncTeacherData();
   const db = await getDB();
   return db.get('classes', id);
 }
@@ -333,6 +368,7 @@ export async function addClass(classData: Omit<Class, 'id' | 'createdAt'>): Prom
     createdAt: new Date(),
   };
   await db.add('classes', newClass);
+  pushClassToCloud(newClass);
   emitDataChange('class', 'add', newClass.id);
   return newClass;
 }
@@ -340,6 +376,7 @@ export async function addClass(classData: Omit<Class, 'id' | 'createdAt'>): Prom
 export async function updateClass(classData: Class): Promise<Class> {
   const db = await getDB();
   await db.put('classes', classData);
+  pushClassToCloud(classData);
   emitDataChange('class', 'update', classData.id);
   return classData;
 }
@@ -356,21 +393,25 @@ export async function deleteClass(id: string): Promise<void> {
     await deleteTask(task.id);
   }
   await db.delete('classes', id);
+  deleteClassFromCloud(id);
   emitDataChange('class', 'delete', id);
 }
 
 // Student operations
 export async function getAllStudents(): Promise<Student[]> {
+  await syncTeacherData();
   const db = await getDB();
   return db.getAll('students');
 }
 
 export async function getStudentsByClass(classId: string): Promise<Student[]> {
+  await syncTeacherData();
   const db = await getDB();
   return db.getAllFromIndex('students', 'by-class', classId);
 }
 
 export async function getStudent(id: string): Promise<Student | undefined> {
+  await syncTeacherData();
   const db = await getDB();
   return db.get('students', id);
 }
@@ -383,18 +424,21 @@ export async function addStudent(student: Omit<Student, 'id' | 'createdAt'>): Pr
     createdAt: new Date(),
   };
   await db.add('students', newStudent);
+  pushStudentToCloud(newStudent);
   return newStudent;
 }
 
 export async function updateStudent(student: Student): Promise<Student> {
   const db = await getDB();
   await db.put('students', student);
+  pushStudentToCloud(student);
   return student;
 }
 
 export async function deleteStudent(id: string): Promise<void> {
   const db = await getDB();
   await db.delete('students', id);
+  deleteStudentFromCloud(id);
   const grades = await db.getAllFromIndex('grades', 'by-student', id);
   for (const grade of grades) {
     await db.delete('grades', grade.id);

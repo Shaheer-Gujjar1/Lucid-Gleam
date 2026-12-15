@@ -3,7 +3,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { EditorialGuidePanel } from "@/components/ui/EditorialGuidePanel";
-import { signInWithGoogleUOL, ALLOWED_DOMAINS, UserRole } from "@/lib/auth";
+import { signInWithGoogleUOL, ALLOWED_DOMAINS } from "@/lib/auth";
 import { useAuth } from "@/contexts/AuthContext";
 import { ArrowUpRight, AlertCircle, Loader2, FlaskConical } from "lucide-react";
 import { toast } from "sonner";
@@ -13,8 +13,6 @@ export default function LoginPage() {
   const { signInDemo } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // TEMP_DEV_DEMO: Remove showDemoRoles state before production
-  const [showDemoRoles, setShowDemoRoles] = useState(false);
 
   const handleGoogleSignIn = async () => {
     setLoading(true);
@@ -91,42 +89,24 @@ export default function LoginPage() {
                 Choose your <span className="font-mono">@uol.edu.pk</span> or <span className="font-mono">@student.uol.edu.pk</span> account
               </p>
 
-              {import.meta.env.DEV && (
-                <div className="space-y-2.5">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setShowDemoRoles((prev) => !prev)}
-                    className="w-full justify-between text-xs text-muted-foreground"
-                  >
-                    <span className="flex items-center gap-2">
-                      <FlaskConical className="h-3.5 w-3.5" />
-                      <span>Demo Account (Dev · Temporary)</span>
-                    </span>
-                    <Badge variant="secondary" className="text-[10px]">DEV</Badge>
-                  </Button>
-                  {showDemoRoles && (
-                    <div className="grid grid-cols-2 gap-2 pt-1">
-                      {(["teacher", "student"] as UserRole[]).map((role) => (
-                        <Button
-                          key={role}
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          className="capitalize text-xs"
-                          onClick={() => {
-                            signInDemo(role);
-                            toast.success(`Signed in as Demo ${role}`);
-                          }}
-                        >
-                          {role}
-                        </Button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
+              <div className="pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    signInDemo("teacher");
+                    toast.success("Signed in as Demo Teacher");
+                  }}
+                  className="w-full justify-between text-xs text-muted-foreground"
+                >
+                  <span className="flex items-center gap-2">
+                    <FlaskConical className="h-3.5 w-3.5" />
+                    <span>Continue as Demo Teacher</span>
+                  </span>
+                  <Badge variant="secondary" className="text-[10px]">DEMO</Badge>
+                </Button>
+              </div>
             </CardContent>
           </Card>
 

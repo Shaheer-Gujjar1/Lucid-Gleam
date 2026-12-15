@@ -13,6 +13,7 @@ import { Capacitor } from "@capacitor/core";
 import { FirebaseAuthentication } from "@capacitor-firebase/authentication";
 import { auth, googleProvider } from "./firebase";
 import { isSapId } from "./studentUtils";
+import { resetTeacherCloudSyncState } from "./teacherCloudSync";
 
 export type UserRole = "teacher" | "student";
 
@@ -216,6 +217,7 @@ export async function signOutUser(): Promise<void> {
   if (Capacitor.isNativePlatform()) {
     await FirebaseAuthentication.signOut().catch(() => {});
   }
+  resetTeacherCloudSyncState();
   await firebaseSignOut(auth);
 }
 
@@ -242,25 +244,24 @@ export const DEMO_PROFILES: Record<UserRole, AuthProfile> = {
 };
 
 export function getDemoProfile(): AuthProfile | null {
-  if (!import.meta.env.DEV) return null;
   try {
     const role = sessionStorage.getItem(DEMO_STORAGE_KEY) as UserRole | null;
-    return role && DEMO_PROFILES[role] ? DEMO_PROFILES[role] : null;
+    return role === "teacher" ? DEMO_PROFILES.teacher : null;
   } catch {
     return null;
   }
 }
 
 export function signInAsDemo(role: UserRole): AuthProfile {
-  if (!import.meta.env.DEV) {
-    throw new Error("Demo login is disabled in production.");
+  if (role !== "teacher") {
+    throw new Error("Only Demo Teacher is enabled.");
   }
   try {
-    sessionStorage.setItem(DEMO_STORAGE_KEY, role);
+    sessionStorage.setItem(DEMO_STORAGE_KEY, "teacher");
   } catch {
     // Ignore storage errors
   }
-  return DEMO_PROFILES[role];
+  return DEMO_PROFILES.teacher;
 }
 
 export function subscribeToAuth(callback: (profile: AuthProfile | null) => void): () => void {
