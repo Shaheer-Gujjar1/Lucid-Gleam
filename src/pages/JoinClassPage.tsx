@@ -187,25 +187,35 @@ export default function JoinClassPage() {
                   </div>
                 )}
 
-                <div className="space-y-1.5">
-                  <Label>Student Name</Label>
-                  <Input value={profile?.displayName || ""} readOnly className="bg-muted/40" />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>UOL Email</Label>
-                  <Input value={profile?.email || ""} readOnly className="bg-muted/40" />
+                <div className="rounded-xl border border-border bg-muted/30 p-3.5 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Verified Student Account
+                    </span>
+                    <Badge variant="secondary" className="text-[10px]">Google UOL</Badge>
+                  </div>
+                  <div className="grid gap-1 text-sm">
+                    <p className="font-semibold text-foreground truncate">{profile?.displayName || "Student"}</p>
+                    <p className="text-xs font-mono text-muted-foreground truncate">{profile?.email || ""}</p>
+                  </div>
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="joinRoll">Roll Number (SAP ID) *</Label>
                   <Input
                     id="joinRoll"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="off"
                     value={rollNumber}
                     onChange={(e) => setRollNumber(e.target.value)}
                     placeholder="e.g., 70123456"
-                    readOnly={Boolean(extractedSapId)}
-                    className={extractedSapId ? "bg-muted/40" : undefined}
                     required
                   />
+                  {extractedSapId && (
+                    <p className="text-[11px] text-muted-foreground">
+                      Auto-filled from your UOL email — tap to edit if needed.
+                    </p>
+                  )}
                 </div>
                 <div className="sticky bottom-[calc(5.75rem+env(safe-area-inset-bottom))] md:static pt-2">
                   <Button type="submit" variant="glow" size="lg" disabled={submitting} className="w-full gap-2">
