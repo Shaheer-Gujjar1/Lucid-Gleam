@@ -188,8 +188,9 @@ service cloud.firestore {
     // Shared class metadata/tasks/notices/visibility (Authenticated UOL read, Teacher-only validated writes)
     match /studentNotifications/{notifId} {
       allow read: if isUOLMember();
-      allow create, update: if isTeacher() && isValidString(request.resource.data.title, 160);
-      allow delete: if isTeacher();
+      allow create, update: if (isTeacher() || (isDemoTeacher() && request.resource.data.demoTeacher == true)) &&
+        isValidString(request.resource.data.title, 160);
+      allow delete: if isTeacher() || (isDemoTeacher() && resource.data.demoTeacher == true);
     }
 
     match /syncedTasks/{taskId} {

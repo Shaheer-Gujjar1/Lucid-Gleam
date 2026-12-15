@@ -233,7 +233,8 @@ export function AppSidebar({ isDark, onToggleTheme, onNavigate, mobile = false }
 
   return (
     <TooltipProvider delayDuration={0}>
-      <aside className="hidden md:flex w-[68px] shrink-0 flex-col items-center justify-between py-4 bg-sidebar text-sidebar-foreground border border-sidebar-border/80 rounded-2xl shadow-xl sticky top-3 h-[calc(100vh-1.5rem)] my-3 ml-3 z-40">
+      <div className="hidden md:block w-[80px] shrink-0" aria-hidden="true" />
+      <aside className="hidden md:flex w-[68px] shrink-0 flex-col items-center justify-between py-4 bg-sidebar text-sidebar-foreground border border-sidebar-border/80 rounded-2xl shadow-xl fixed left-3 top-3 h-[calc(100dvh-1.5rem)] z-40">
       <div className="flex flex-col items-center gap-6">
         <Tooltip>
           <TooltipTrigger asChild>

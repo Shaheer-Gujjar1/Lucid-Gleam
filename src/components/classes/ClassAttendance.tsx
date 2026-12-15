@@ -86,6 +86,8 @@ export function ClassAttendance({ classId }: ClassAttendanceProps) {
   const [activeQr, setActiveQr] = useState<AttendanceQrToken | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(QR_EXPIRY_SECONDS);
   const rotatingRef = useRef(false);
+  const sessionStartedAtRef = useRef(Date.now());
+  const toastedScanIdsRef = useRef<Set<string>>(new Set());
 
   const subjects = classData?.subjects || [];
   const lecturePeriods = classData?.lecturePeriods || [];
@@ -193,6 +195,11 @@ export function ClassAttendance({ classId }: ClassAttendanceProps) {
       setScans(liveScans);
       let updated = false;
       for (const scan of liveScans) {
+        if (scan.createdAt >= sessionStartedAtRef.current && !toastedScanIdsRef.current.has(scan.id)) {
+          toastedScanIdsRef.current.add(scan.id);
+          const statusLabel = scan.status === "late" ? "Late" : "Present";
+          toast.success(`${scan.studentName || scan.studentEmail} marked ${statusLabel}`);
+        }
         const matchedStudent = students.find(
           (s) => s.email?.trim().toLowerCase() === scan.studentEmail.toLowerCase()
         );
@@ -272,9 +279,8 @@ export function ClassAttendance({ classId }: ClassAttendanceProps) {
       return;
     }
 
-    const unsubToken = subscribeToAttendanceQrToken(activeQr.token, (usedBy) => {
+    const unsubToken = subscribeToAttendanceQrToken(activeQr.token, () => {
       if (rotatingRef.current) return;
-      toast.success(`Attendance marked by ${usedBy || "student"} — generating new QR`);
       generateFreshQr();
     });
 

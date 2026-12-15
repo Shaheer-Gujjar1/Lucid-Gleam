@@ -5,7 +5,7 @@ import {
   query,
   where,
 } from "firebase/firestore";
-import { firestore } from "./firebase";
+import { auth as firebaseAuth, firestore } from "./firebase";
 import { queueableFirestoreSet, queueableFirestoreUpdate } from "./offlineSyncQueue";
 
 const NOTIFS_KEY = "markme_student_notifications";
@@ -19,7 +19,7 @@ export interface StudentNotification {
   classId: string;
   className?: string;
   studentEmail?: string;
-  kind: "task" | "warning" | "blacklist" | "kicked";
+  kind: "task" | "warning" | "blacklist" | "kicked" | "approved";
   title: string;
   message: string;
   dueDate?: string;
@@ -174,6 +174,7 @@ export function publishStudentNotification(params: {
     message: params.message.trim(),
     ...(params.dueDate ? { dueDate: params.dueDate } : {}),
     createdAt: Date.now(),
+    ...(firebaseAuth.currentUser?.isAnonymous ? { demoTeacher: true } : {}),
   };
 
   const local = readLocalMap<StudentNotification>(NOTIFS_KEY);

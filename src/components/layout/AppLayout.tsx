@@ -38,7 +38,7 @@ interface NotificationItem {
   title: string;
   description: string;
   time: string;
-  type: "overdue" | "today" | "tomorrow" | "upcoming" | "warning" | "blacklist" | "task" | "kicked";
+  type: "overdue" | "today" | "tomorrow" | "upcoming" | "warning" | "blacklist" | "task" | "kicked" | "approved";
   isRead: boolean;
 }
 
@@ -123,6 +123,8 @@ export function AppLayout() {
             toast.error(n.title, { description: n.message });
           } else if (n.kind === "warning") {
             toast.warning(n.title, { description: n.message });
+          } else if (n.kind === "approved") {
+            toast.success(n.title, { description: n.message });
           } else {
             toast.info(n.title, { description: n.message });
           }
@@ -376,7 +378,7 @@ export function AppLayout() {
 
       <div className="flex-1 flex flex-col min-w-0 min-h-[100dvh]">
         {/* Mobile Editorial Top Header / Desktop Floating Topbar */}
-        <header className="sticky top-0 md:top-3 z-30 min-h-[56px] md:h-14 md:mx-8 md:mt-3 md:rounded-2xl border-b md:border border-border/70 bg-background/85 md:bg-card/90 backdrop-blur-xl shadow-none md:shadow-sm pt-[max(0.25rem,env(safe-area-inset-top))] md:pt-0">
+        <header className="sticky top-0 md:top-3 z-30 min-h-[56px] md:h-14 md:mx-8 md:mt-3 md:rounded-2xl border-b md:border border-border/70 bg-background/85 md:bg-card/90 backdrop-blur-xl shadow-none md:shadow-sm pt-[max(1.25rem,calc(env(safe-area-inset-top)+0.75rem))] md:pt-0">
           <div className="h-14 max-w-[1320px] mx-auto flex items-center justify-between gap-2 sm:gap-4 px-3 sm:px-6">
             <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
               {/* Mobile Left Navigation: Back pill on nested routes, Profile Avatar Drawer trigger on root routes */}

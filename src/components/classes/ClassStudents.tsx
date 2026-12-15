@@ -208,6 +208,21 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
       photo: req.studentPhoto,
     });
     await updateJoinRequestStatus(req.id, "approved");
+    if (req.studentEmail) {
+      const cls = await getClass(classId);
+      const classLabel =
+        [cls?.name || req.className || className, cls?.subject].filter(Boolean).join(" · ") ||
+        className;
+      const teacherLabel = profile?.displayName?.trim() || profile?.email || "Your teacher";
+      publishStudentNotification({
+        classId,
+        className: classLabel,
+        studentEmail: req.studentEmail,
+        kind: "approved",
+        title: `Enrollment Approved · ${classLabel}`,
+        message: `${teacherLabel} accepted your request to join ${classLabel}.`,
+      });
+    }
     setJoinRequests((prev) => prev.filter((r) => r.id !== req.id));
     toast.success(`${req.studentName} enrolled in class`);
     loadStudents();

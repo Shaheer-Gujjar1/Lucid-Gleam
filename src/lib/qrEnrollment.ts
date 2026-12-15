@@ -676,22 +676,34 @@ export function subscribeToAttendanceQrToken(
   }
 
   let unsubFirestore = () => {};
-  try {
-    unsubFirestore = onSnapshot(
-      doc(firestore, "qrAttendanceTokens", token),
-      (snap) => {
-        const data = snap.data() as AttendanceQrToken | undefined;
-        if (data?.used) onUsed(data.usedBy);
-      },
-      () => {}
-    );
-  } catch {
-    // Ignore
-  }
+  const attachFirestoreListener = () => {
+    unsubFirestore();
+    unsubFirestore = () => {};
+    if (!firebaseAuth.currentUser) return;
+    try {
+      unsubFirestore = onSnapshot(
+        doc(firestore, "qrAttendanceTokens", token),
+        (snap) => {
+          const data = snap.data() as AttendanceQrToken | undefined;
+          if (data?.used) onUsed(data.usedBy);
+        },
+        (err) => {
+          console.error("[AttendanceQR] Token listener error:", err);
+        }
+      );
+    } catch {
+      // Ignore
+    }
+  };
+  attachFirestoreListener();
+  const unsubAuth = onAuthStateChanged(firebaseAuth, () => {
+    attachFirestoreListener();
+  });
 
   return () => {
     window.removeEventListener("storage", onStorage);
     ch?.close();
+    unsubAuth();
     unsubFirestore();
   };
 }
@@ -931,27 +943,39 @@ function subscribeToAttendanceScanQuery(
   }
 
   let unsubFirestore = () => {};
-  try {
-    const q = query(
-      collection(firestore, "attendanceScans"),
-      ...constraints,
-      ...(firebaseAuth.currentUser?.isAnonymous ? [where("demoTeacher", "==", true)] : [])
-    );
-    unsubFirestore = onSnapshot(
-      q,
-      (snapshot) => {
-        const remote = snapshot.docs.map((d) => d.data() as AttendanceScan);
-        emitMerged(remote);
-      },
-      () => {}
-    );
-  } catch {
-    // Ignore
-  }
+  const attachFirestoreListener = () => {
+    unsubFirestore();
+    unsubFirestore = () => {};
+    if (!firebaseAuth.currentUser) return;
+    try {
+      const q = query(
+        collection(firestore, "attendanceScans"),
+        ...constraints,
+        ...(firebaseAuth.currentUser.isAnonymous ? [where("demoTeacher", "==", true)] : [])
+      );
+      unsubFirestore = onSnapshot(
+        q,
+        (snapshot) => {
+          const remote = snapshot.docs.map((d) => d.data() as AttendanceScan);
+          emitMerged(remote);
+        },
+        (err) => {
+          console.error("[AttendanceScans] Firestore listener error:", err);
+        }
+      );
+    } catch {
+      // Ignore
+    }
+  };
+  attachFirestoreListener();
+  const unsubAuth = onAuthStateChanged(firebaseAuth, () => {
+    attachFirestoreListener();
+  });
 
   return () => {
     window.removeEventListener("storage", onStorage);
     ch?.close();
+    unsubAuth();
     unsubFirestore();
   };
 }

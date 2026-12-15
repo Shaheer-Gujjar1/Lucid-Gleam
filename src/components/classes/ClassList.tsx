@@ -64,11 +64,10 @@ export function ClassList({ institute, onBack, onSelectClass }: ClassListProps) 
     program: "",
     semester: "",
     section: "",
-    subject: "",
   });
 
   const resetForm = () =>
-    setFormData({ program: "", semester: "", section: "", subject: "" });
+    setFormData({ program: "", semester: "", section: "" });
 
   useEffect(() => {
     loadClasses();
@@ -93,9 +92,8 @@ export function ClassList({ institute, onBack, onSelectClass }: ClassListProps) 
     const program = formData.program.trim();
     const semester = formData.semester.trim();
     const section = formData.section.trim();
-    const subject = formData.subject.trim();
-    if (!program || !semester || !subject) {
-      toast.error("Please enter Program, Semester, and Subject Name");
+    if (!program || !semester) {
+      toast.error("Please enter Program and Semester");
       return;
     }
     const formattedName = [program, semester, section].filter(Boolean).join(" · ");
@@ -109,7 +107,6 @@ export function ClassList({ institute, onBack, onSelectClass }: ClassListProps) 
           program,
           semester,
           section: section || undefined,
-          subject,
           teacherName,
         };
         await updateClass(updatedClass);
@@ -122,7 +119,6 @@ export function ClassList({ institute, onBack, onSelectClass }: ClassListProps) 
           program,
           semester,
           section: section || undefined,
-          subject,
           teacherName,
         });
         syncClassMeta(createdClass);
@@ -144,7 +140,6 @@ export function ClassList({ institute, onBack, onSelectClass }: ClassListProps) 
       program: classData.program ?? classData.name,
       semester: classData.semester ?? "",
       section: classData.section ?? "",
-      subject: classData.subject ?? "",
     });
     setIsDialogOpen(true);
   };
@@ -246,17 +241,6 @@ export function ClassList({ institute, onBack, onSelectClass }: ClassListProps) 
                   value={formData.section}
                   onChange={(e) => setFormData((prev) => ({ ...prev, section: e.target.value }))}
                   placeholder="e.g., A (optional)"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="subject">Subject Name *</Label>
-                <Input
-                  id="subject"
-                  value={formData.subject}
-                  onChange={(e) => setFormData((prev) => ({ ...prev, subject: e.target.value }))}
-                  placeholder="e.g., Operating Systems"
-                  required
                 />
               </div>
 
