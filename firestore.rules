@@ -22,6 +22,10 @@ service cloud.firestore {
       return isUOLMember() && !isStudent();
     }
 
+    function isDemoTeacher() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
+
     function isValidString(val, maxLen) {
       return val is string && val.size() > 0 && val.size() <= maxLen;
     }
@@ -30,13 +34,14 @@ service cloud.firestore {
     // - Only teachers can list/create/delete tokens (prevents token enumeration/theft).
     // - Students can only `get` a specific token doc by its scanned UUID and atomically mark it used once.
     match /qrJoinTokens/{tokenId} {
-      allow get: if isUOLMember();
-      allow list, delete: if isTeacher();
-      allow create: if isTeacher() &&
+      allow get: if isUOLMember() || (isDemoTeacher() && resource.data.demoTeacher == true);
+      allow list, delete: if isTeacher() || (isDemoTeacher() && resource.data.demoTeacher == true);
+      allow create: if (isTeacher() || (isDemoTeacher() && request.resource.data.demoTeacher == true)) &&
         isValidString(request.resource.data.classId, 120) &&
         request.resource.data.used == false &&
         request.resource.data.expiresAt is int;
-      allow update: if isTeacher() || (
+      allow update: if isTeacher() ||
+        (isDemoTeacher() && resource.data.demoTeacher == true) || (
         isStudent() &&
         resource.data.used == false &&
         resource.data.expiresAt is int &&
@@ -48,13 +53,18 @@ service cloud.firestore {
     }
 
     // Join Requests:
-    // - Students can read only their own requests (including `get` on non-existent docs inside tx)
-    //   and create `pending` requests with a consumed join token.
-    // - Only teachers can approve, reject, kick, or delete requests.
+    // - Students can read only their own requests (including `get` on non-existent docs inside tx),
+    //   create `pending` requests with a consumed join token, and cancel their own `pending` requests.
+    // - Only teachers can approve, reject, kick, or delete any requests.
     match /joinRequests/{requestId} {
-      allow get: if isTeacher() || (isStudent() && (resource == null ? requestId.matches('.*_' + email()) : resource.data.studentEmail == email()));
-      allow list: if isTeacher() || (isStudent() && resource.data.studentEmail == email());
-      allow create: if isTeacher() || (
+      allow get: if isTeacher() ||
+        (isDemoTeacher() && resource.data.demoTeacher == true) ||
+        (isStudent() && (resource == null ? requestId.matches('.*_' + email()) : resource.data.studentEmail == email()));
+      allow list: if isTeacher() ||
+        (isDemoTeacher() && resource.data.demoTeacher == true) ||
+        (isStudent() && resource.data.studentEmail == email());
+      allow create: if isTeacher() ||
+        (isDemoTeacher() && request.resource.data.demoTeacher == true) || (
         isStudent() &&
         requestId == request.resource.data.classId + '_' + email() &&
         request.resource.data.studentEmail == email() &&
@@ -65,27 +75,31 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/qrJoinTokens/$(request.resource.data.token)) &&
         getAfter(/databases/$(database)/documents/qrJoinTokens/$(request.resource.data.token)).data.classId == request.resource.data.classId &&
         getAfter(/databases/$(database)/documents/qrJoinTokens/$(request.resource.data.token)).data.used == true &&
-        getAfter(/databases/$(database)/documents/qrJoinTokens/$(request.resource.data.token)).data.usedBy == email()
+        getAfter(/databases/$(database)/documents/qrJoinTokens/$(request.resource.data.token)).data.usedBy == email() &&
+        (!('demoTeacher' in request.resource.data) || request.resource.data.demoTeacher == (getAfter(/databases/$(database)/documents/qrJoinTokens/$(request.resource.data.token)).data.demoTeacher == true))
       );
-      allow update: if isTeacher() &&
+      allow update: if (isTeacher() || (isDemoTeacher() && resource.data.demoTeacher == true)) &&
         request.resource.data.status in ['pending', 'approved', 'rejected', 'kicked'];
-      allow delete: if isTeacher();
+      allow delete: if isTeacher() ||
+        (isDemoTeacher() && resource.data.demoTeacher == true) ||
+        (isStudent() && resource.data.studentEmail == email() && resource.data.status == 'pending');
     }
 
     // 40-second Single-Use Attendance QR Tokens:
     // - Only teachers can list/create/delete tokens (students cannot scrape live QR tokens).
     // - Students can only `get` by exact scanned UUID and atomically consume an unexpired token once.
     match /qrAttendanceTokens/{tokenId} {
-      allow get: if isUOLMember();
-      allow list, delete: if isTeacher();
-      allow create: if isTeacher() &&
+      allow get: if isUOLMember() || (isDemoTeacher() && resource.data.demoTeacher == true);
+      allow list, delete: if isTeacher() || (isDemoTeacher() && resource.data.demoTeacher == true);
+      allow create: if (isTeacher() || (isDemoTeacher() && request.resource.data.demoTeacher == true)) &&
         isValidString(request.resource.data.classId, 120) &&
         request.resource.data.lectureNumber is int &&
         request.resource.data.lectureNumber >= 1 &&
         request.resource.data.lectureNumber <= 50 &&
         request.resource.data.used == false &&
         request.resource.data.expiresAt is int;
-      allow update: if isTeacher() || (
+      allow update: if isTeacher() ||
+        (isDemoTeacher() && resource.data.demoTeacher == true) || (
         isStudent() &&
         resource.data.used == false &&
         resource.data.expiresAt is int &&
@@ -101,9 +115,14 @@ service cloud.firestore {
     //   and create a scan ONLY in the same transaction that consumes a genuine teacher-issued token.
     // - Only teachers can modify or delete attendance records.
     match /attendanceScans/{scanId} {
-      allow get: if isTeacher() || (isStudent() && (resource == null ? scanId.matches('.*_' + email()) : resource.data.studentEmail == email()));
-      allow list: if isTeacher() || (isStudent() && resource.data.studentEmail == email());
-      allow create: if isTeacher() || (
+      allow get: if isTeacher() ||
+        (isDemoTeacher() && resource.data.demoTeacher == true) ||
+        (isStudent() && (resource == null ? scanId.matches('.*_' + email()) : resource.data.studentEmail == email()));
+      allow list: if isTeacher() ||
+        (isDemoTeacher() && resource.data.demoTeacher == true) ||
+        (isStudent() && resource.data.studentEmail == email());
+      allow create: if isTeacher() ||
+        (isDemoTeacher() && request.resource.data.demoTeacher == true) || (
         isStudent() &&
         scanId == request.resource.data.classId + '_' + request.resource.data.date + '_' + string(request.resource.data.lectureNumber) + '_' + email() &&
         request.resource.data.studentEmail == email() &&
@@ -118,9 +137,10 @@ service cloud.firestore {
         getAfter(/databases/$(database)/documents/qrAttendanceTokens/$(request.resource.data.token)).data.date == request.resource.data.date &&
         getAfter(/databases/$(database)/documents/qrAttendanceTokens/$(request.resource.data.token)).data.lectureNumber == request.resource.data.lectureNumber &&
         getAfter(/databases/$(database)/documents/qrAttendanceTokens/$(request.resource.data.token)).data.used == true &&
-        getAfter(/databases/$(database)/documents/qrAttendanceTokens/$(request.resource.data.token)).data.usedBy == email()
+        getAfter(/databases/$(database)/documents/qrAttendanceTokens/$(request.resource.data.token)).data.usedBy == email() &&
+        (!('demoTeacher' in request.resource.data) || request.resource.data.demoTeacher == (getAfter(/databases/$(database)/documents/qrAttendanceTokens/$(request.resource.data.token)).data.demoTeacher == true))
       );
-      allow update, delete: if isTeacher();
+      allow update, delete: if isTeacher() || (isDemoTeacher() && resource.data.demoTeacher == true);
     }
 
     // Subject Blacklists:
@@ -195,29 +215,35 @@ service cloud.firestore {
 
     // Teacher-scoped cloud collections (Institutes, Classes, Enrolled Students)
     match /teacherInstitutes/{instId} {
-      allow read: if isTeacher() && resource.data.teacherEmail == email();
-      allow create: if isTeacher() &&
-        request.resource.data.teacherEmail == email() &&
+      allow read: if (isTeacher() && resource.data.teacherEmail == email()) ||
+        (isDemoTeacher() && resource.data.teacherEmail == 'demo.teacher@teacher.uol.edu.pk');
+      allow create: if ((isTeacher() && request.resource.data.teacherEmail == email()) ||
+        (isDemoTeacher() && request.resource.data.teacherEmail == 'demo.teacher@teacher.uol.edu.pk')) &&
         isValidString(request.resource.data.name, 150);
-      allow update, delete: if isTeacher() && resource.data.teacherEmail == email();
+      allow update, delete: if (isTeacher() && resource.data.teacherEmail == email()) ||
+        (isDemoTeacher() && resource.data.teacherEmail == 'demo.teacher@teacher.uol.edu.pk');
     }
 
     match /teacherClasses/{classId} {
-      allow read: if isTeacher() && resource.data.teacherEmail == email();
-      allow create: if isTeacher() &&
-        request.resource.data.teacherEmail == email() &&
+      allow read: if (isTeacher() && resource.data.teacherEmail == email()) ||
+        (isDemoTeacher() && resource.data.teacherEmail == 'demo.teacher@teacher.uol.edu.pk');
+      allow create: if ((isTeacher() && request.resource.data.teacherEmail == email()) ||
+        (isDemoTeacher() && request.resource.data.teacherEmail == 'demo.teacher@teacher.uol.edu.pk')) &&
         isValidString(request.resource.data.name, 150) &&
         isValidString(request.resource.data.instituteId, 120);
-      allow update, delete: if isTeacher() && resource.data.teacherEmail == email();
+      allow update, delete: if (isTeacher() && resource.data.teacherEmail == email()) ||
+        (isDemoTeacher() && resource.data.teacherEmail == 'demo.teacher@teacher.uol.edu.pk');
     }
 
     match /teacherStudents/{studentId} {
-      allow read: if isTeacher() && resource.data.teacherEmail == email();
-      allow create: if isTeacher() &&
-        request.resource.data.teacherEmail == email() &&
+      allow read: if (isTeacher() && resource.data.teacherEmail == email()) ||
+        (isDemoTeacher() && resource.data.teacherEmail == 'demo.teacher@teacher.uol.edu.pk');
+      allow create: if ((isTeacher() && request.resource.data.teacherEmail == email()) ||
+        (isDemoTeacher() && request.resource.data.teacherEmail == 'demo.teacher@teacher.uol.edu.pk')) &&
         isValidString(request.resource.data.name, 100) &&
         isValidString(request.resource.data.classId, 120);
-      allow update, delete: if isTeacher() && resource.data.teacherEmail == email();
+      allow update, delete: if (isTeacher() && resource.data.teacherEmail == email()) ||
+        (isDemoTeacher() && resource.data.teacherEmail == 'demo.teacher@teacher.uol.edu.pk');
     }
 
     // Deny all other collections by default

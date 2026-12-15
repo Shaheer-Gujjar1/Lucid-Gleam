@@ -15,7 +15,7 @@ import { ProgressRing } from "@/components/ui/progress-ring";
 import { Progress } from "@/components/ui/progress";
 import { getMonogram } from "@/lib/utils";
 import { ArrowUpRight, Camera, QrCode, Clock, BookOpen, Search } from "lucide-react";
-import { JoinRequest, subscribeToStudentJoinRequests } from "@/lib/qrEnrollment";
+import { JoinRequest, cancelStudentJoinRequest, subscribeToStudentJoinRequests } from "@/lib/qrEnrollment";
 import { isSapId } from "@/lib/studentUtils";
 import { SyncedClassMeta, subscribeToSyncedClasses } from "@/lib/taskGradeSync";
 
@@ -38,94 +38,109 @@ export default function StudentPortalPage() {
   }, [profile]);
 
   useEffect(() => {
+    let cancelled = false;
     async function loadStudentData() {
-      if (!profile) return;
-      setLoading(true);
-      const [students, classes, tasks, grades, excusedAsPresent] = await Promise.all([
-        getAllStudents(),
-        getAllClasses(),
-        getAllTasks(),
-        getAllGrades(),
-        getExcusedAsPresent(),
-      ]);
-
-      const latestReqByClass = new Map<string, JoinRequest>();
-      for (const req of myRequests) {
-        if (!latestReqByClass.has(req.classId)) {
-          latestReqByClass.set(req.classId, req);
-        }
+      if (!profile) {
+        setLoading(false);
+        return;
       }
-      const kickedClassIds = new Set(
-        Array.from(latestReqByClass.entries())
-          .filter(([, req]) => req.status === "kicked")
-          .map(([id]) => id)
-      );
+      try {
+        const [students, classes, tasks, grades, excusedAsPresent] = await Promise.all([
+          getAllStudents(),
+          getAllClasses(),
+          getAllTasks(),
+          getAllGrades(),
+          getExcusedAsPresent(),
+        ]);
 
-      const matchingStudents = students.filter(
-        (s) =>
-          !kickedClassIds.has(s.classId) &&
-          (s.email?.toLowerCase() === profile.email.toLowerCase() ||
-            s.name.toLowerCase() === profile.displayName.toLowerCase())
-      );
-
-      const results: Class[] = [];
-      const seenClassIds = new Set<string>();
-
-      for (const studentRecord of matchingStudents) {
-        const cls = classes.find((c) => c.id === studentRecord.classId);
-        if (!cls || seenClassIds.has(cls.id) || kickedClassIds.has(cls.id)) continue;
-        seenClassIds.add(cls.id);
-        results.push(cls);
-      }
-
-      // Include approved joinRequests (ensures cross-device visibility even before full cloud DB sync)
-      for (const req of myRequests) {
-        if (
-          req.status === "approved" &&
-          !kickedClassIds.has(req.classId) &&
-          !seenClassIds.has(req.classId)
-        ) {
-          seenClassIds.add(req.classId);
-          results.push({
-            id: req.classId,
-            instituteId: "",
-            name: req.className,
-            createdAt: new Date(req.createdAt),
-          });
-        }
-      }
-
-      const statsNext: Record<string, { attendanceRate: number | null; pendingTasks: number }> = {};
-      await Promise.all(
-        results.map(async (cls) => {
-          const studentRecord = matchingStudents.find((s) => s.classId === cls.id);
-          const classTasks = tasks.filter((t) => t.classId === cls.id);
-          if (!studentRecord) {
-            statsNext[cls.id] = { attendanceRate: null, pendingTasks: classTasks.length };
-            return;
+        const latestReqByClass = new Map<string, JoinRequest>();
+        for (const req of myRequests) {
+          if (!latestReqByClass.has(req.classId)) {
+            latestReqByClass.set(req.classId, req);
           }
-          const att = await getAttendanceByClass(cls.id);
-          const myAtt = att.filter((a) => a.studentId === studentRecord.id);
-          const counted = myAtt.filter((a) => excusedAsPresent || a.status !== "excused");
-          const presentCount = counted.filter(
-            (a) => a.status === "present" || a.status === "late" || (excusedAsPresent && a.status === "excused")
-          ).length;
-          const attendanceRate =
-            counted.length > 0 ? Math.round((presentCount / counted.length) * 100) : null;
-          const gradedTaskIds = new Set(
-            grades.filter((g) => g.studentId === studentRecord.id).map((g) => g.taskId)
-          );
-          const pendingTasks = classTasks.filter((t) => !gradedTaskIds.has(t.id)).length;
-          statsNext[cls.id] = { attendanceRate, pendingTasks };
-        })
-      );
+        }
+        const kickedClassIds = new Set(
+          Array.from(latestReqByClass.entries())
+            .filter(([, req]) => req.status === "kicked")
+            .map(([id]) => id)
+        );
 
-      setClassStatsMap(statsNext);
-      setEnrolledClasses(results);
-      setLoading(false);
+        const matchingStudents = students.filter(
+          (s) =>
+            !kickedClassIds.has(s.classId) &&
+            (s.email?.toLowerCase() === profile.email.toLowerCase() ||
+              s.name.toLowerCase() === profile.displayName.toLowerCase())
+        );
+
+        const results: Class[] = [];
+        const seenClassIds = new Set<string>();
+
+        for (const studentRecord of matchingStudents) {
+          const cls = classes.find((c) => c.id === studentRecord.classId);
+          if (!cls || seenClassIds.has(cls.id) || kickedClassIds.has(cls.id)) continue;
+          seenClassIds.add(cls.id);
+          results.push(cls);
+        }
+
+        // Include approved joinRequests (ensures cross-device visibility even before full cloud DB sync)
+        for (const req of myRequests) {
+          if (
+            req.status === "approved" &&
+            !kickedClassIds.has(req.classId) &&
+            !seenClassIds.has(req.classId)
+          ) {
+            seenClassIds.add(req.classId);
+            results.push({
+              id: req.classId,
+              instituteId: "",
+              name: req.className,
+              createdAt: new Date(req.createdAt),
+            });
+          }
+        }
+
+        const statsNext: Record<string, { attendanceRate: number | null; pendingTasks: number }> = {};
+        await Promise.all(
+          results.map(async (cls) => {
+            const studentRecord = matchingStudents.find((s) => s.classId === cls.id);
+            const classTasks = tasks.filter((t) => t.classId === cls.id);
+            if (!studentRecord) {
+              statsNext[cls.id] = { attendanceRate: null, pendingTasks: classTasks.length };
+              return;
+            }
+            const att = await getAttendanceByClass(cls.id);
+            const myAtt = att.filter((a) => a.studentId === studentRecord.id);
+            const counted = myAtt.filter((a) => excusedAsPresent || a.status !== "excused");
+            const presentCount = counted.filter(
+              (a) => a.status === "present" || a.status === "late" || (excusedAsPresent && a.status === "excused")
+            ).length;
+            const attendanceRate =
+              counted.length > 0 ? Math.round((presentCount / counted.length) * 100) : null;
+            const gradedTaskIds = new Set(
+              grades.filter((g) => g.studentId === studentRecord.id).map((g) => g.taskId)
+            );
+            const pendingTasks = classTasks.filter((t) => !gradedTaskIds.has(t.id)).length;
+            statsNext[cls.id] = { attendanceRate, pendingTasks };
+          })
+        );
+
+        if (!cancelled) {
+          setClassStatsMap(statsNext);
+          setEnrolledClasses(results);
+        }
+      } catch (err) {
+        console.error("[StudentPortal] Failed to load student data:", err);
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
     }
 
-    loadStudentData();
+    void loadStudentData();
+    return () => {
+      cancelled = true;
+    };
   }, [profile, myRequests]);
 
   useEffect(() => {
@@ -216,7 +231,18 @@ export default function StudentPortalPage() {
                       className="flex items-center justify-between rounded-xl border border-border px-3 py-2 text-xs"
                     >
                       <span className="font-semibold text-foreground">{req.className}</span>
-                      <Badge variant="secondary">Pending Approval</Badge>
+                      <div className="flex items-center gap-2">
+                        <Badge variant="secondary">Pending Approval</Badge>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-6 px-2 text-[11px] text-muted-foreground hover:text-destructive"
+                          onClick={() => void cancelStudentJoinRequest(req.id)}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
                     </div>
                   ))}
               </CardContent>

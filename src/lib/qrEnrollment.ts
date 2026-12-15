@@ -1,14 +1,20 @@
 import {
   doc,
   getDoc,
+  setDoc,
+  deleteDoc,
   getDocs,
   collection,
   query,
   where,
   onSnapshot,
   runTransaction,
+  type DocumentReference,
+  type DocumentData,
 } from "firebase/firestore";
-import { firestore } from "./firebase";
+import { onAuthStateChanged } from "firebase/auth";
+import { toast } from "sonner";
+import { auth as firebaseAuth, firestore } from "./firebase";
 import { queueableFirestoreSet, queueableFirestoreUpdate } from "./offlineSyncQueue";
 import { computeAttendanceStatusFromLectureTime } from "./marksBudget";
 import {
@@ -45,6 +51,7 @@ export interface QrJoinToken {
   expiresAt: number;
   used: boolean;
   usedBy?: string;
+  demoTeacher?: boolean;
 }
 
 export interface JoinRequest {
@@ -58,6 +65,7 @@ export interface JoinRequest {
   status: "pending" | "approved" | "rejected" | "kicked";
   token?: string;
   createdAt: number;
+  demoTeacher?: boolean;
 }
 
 function readLocalMap<T>(key: string): Record<string, T> {
@@ -76,6 +84,39 @@ function writeLocalMap<T>(key: string, map: Record<string, T>): void {
   }
 }
 
+function publishQrTokenToFirestore(
+  collectionName: string,
+  token: string,
+  entry: Record<string, unknown>
+): void {
+  if (!firebaseAuth.currentUser) {
+    return;
+  }
+
+  void setDoc(doc(firestore, collectionName, token), entry).catch((err) => {
+    const code =
+      err && typeof err === "object" && "code" in err
+        ? String((err as { code?: string }).code)
+        : "";
+    if (code === "permission-denied") {
+      toast.error(
+        "Could not publish QR code to cloud. Please sign in with a UOL Teacher Google account."
+      );
+      return;
+    }
+    queueableFirestoreSet(collectionName, token, entry);
+  });
+}
+
+async function getTokenDocWithRetry(tokenRef: DocumentReference<DocumentData>) {
+  let snap = await getDoc(tokenRef);
+  if (!snap.exists()) {
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    snap = await getDoc(tokenRef);
+  }
+  return snap;
+}
+
 export function createJoinToken(classId: string, className: string): QrJoinToken {
   const now = Date.now();
   const entry: QrJoinToken = {
@@ -85,14 +126,14 @@ export function createJoinToken(classId: string, className: string): QrJoinToken
     createdAt: now,
     expiresAt: now + QR_EXPIRY_SECONDS * 1000,
     used: false,
+    ...(firebaseAuth.currentUser?.isAnonymous ? { demoTeacher: true } : {}),
   };
 
   const local = readLocalMap<QrJoinToken>(TOKENS_KEY);
   local[entry.token] = entry;
   writeLocalMap(TOKENS_KEY, local);
 
-  // Queueable Firestore write so offline/slow network never stalls and auto-syncs later
-  queueableFirestoreSet("qrJoinTokens", entry.token, entry as unknown as Record<string, unknown>);
+  publishQrTokenToFirestore("qrJoinTokens", entry.token, entry as unknown as Record<string, unknown>);
   return entry;
 }
 
@@ -166,20 +207,6 @@ export async function consumeAndSendJoinRequest(params: {
   const requestId = `${classId}_${emailLower}`;
   let className = "Class";
 
-  // Prevent already-enrolled or pending students from burning a valid QR code
-  const existingLocalReqs = readLocalMap<JoinRequest>(REQUESTS_KEY);
-  const localMatch =
-    existingLocalReqs[requestId] ??
-    Object.values(existingLocalReqs).find(
-      (r) => r.classId === classId && r.studentEmail.toLowerCase() === emailLower
-    );
-  if (localMatch?.status === "approved") {
-    throw new Error("You are already enrolled in this class.");
-  }
-  if (localMatch?.status === "pending") {
-    throw new Error("You already have a pending join request for this class.");
-  }
-
   let builtRequest: JoinRequest | null = null;
 
   // Try Firestore transaction first for atomic single-use + anti-trolling enforcement
@@ -188,8 +215,28 @@ export async function consumeAndSendJoinRequest(params: {
   try {
     const tokenRef = doc(firestore, "qrJoinTokens", token);
     const requestRef = doc(firestore, "joinRequests", requestId);
-    const snap = await getDoc(tokenRef);
+    const snap = await getTokenDocWithRetry(tokenRef);
     if (snap.exists()) {
+      const preData = snap.data() as QrJoinToken | undefined;
+      if (preData && preData.classId === classId && !preData.used && now <= preData.expiresAt + 15000) {
+        try {
+          const preReqSnap = await getDoc(requestRef);
+          if (preReqSnap.exists()) {
+            const preStatus = (preReqSnap.data() as JoinRequest).status;
+            if (preStatus === "approved") {
+              throw new Error("You are already enrolled in this class.");
+            }
+            if (preStatus === "pending") {
+              await deleteDoc(requestRef);
+            }
+          }
+        } catch (preErr) {
+          if (preErr instanceof Error && preErr.message === "You are already enrolled in this class.") {
+            throw preErr;
+          }
+          // Ignore delete errors here; transaction below will handle or surface the exact error
+        }
+      }
       usedFirestore = true;
       await runTransaction(firestore, async (tx) => {
         const [currentSnap, existingReqSnap] = await Promise.all([
@@ -227,6 +274,7 @@ export async function consumeAndSendJoinRequest(params: {
           status: "pending",
           token,
           createdAt: now,
+          ...(data.demoTeacher ? { demoTeacher: true } : {}),
         };
         tx.update(tokenRef, { used: true, usedBy: emailLower });
         tx.set(requestRef, builtRequest);
@@ -252,13 +300,26 @@ export async function consumeAndSendJoinRequest(params: {
 
   // Fallback / local sync check (same-browser testing)
   if (!usedFirestore) {
+    const existingLocalReqs = readLocalMap<JoinRequest>(REQUESTS_KEY);
+    const localMatch =
+      existingLocalReqs[requestId] ??
+      Object.values(existingLocalReqs).find(
+        (r) => r.classId === classId && r.studentEmail.toLowerCase() === emailLower
+      );
+    if (localMatch?.status === "approved") {
+      throw new Error("You are already enrolled in this class.");
+    }
+    if (localMatch?.status === "pending") {
+      throw new Error("You already have a pending join request for this class.");
+    }
+
     const localTokens = readLocalMap<QrJoinToken>(TOKENS_KEY);
     const data = localTokens[token];
     if (!data || data.classId !== classId) {
       throw new Error(
         firestoreDenied
           ? "Unable to process request right now. Please try again."
-          : "Invalid or expired QR code."
+          : "QR code not found or expired. Ask your teacher for a fresh QR (and ensure they are signed in with a UOL Google account)."
       );
     }
     if (data.used) {
@@ -332,33 +393,59 @@ export function subscribeToClassJoinRequests(
   }
 
   let unsubFirestore = () => {};
-  try {
-    const q = query(
-      collection(firestore, "joinRequests"),
-      where("classId", "==", classId),
-      where("status", "==", "pending")
-    );
-    unsubFirestore = onSnapshot(
-      q,
-      (snapshot) => {
-        const remote = snapshot.docs.map((d) => d.data() as JoinRequest);
-        emitMerged(remote);
-      },
-      () => {
-        // Ignore Firestore permission/network errors; localStorage listener remains active
-      }
-    );
-  } catch {
-    // Ignore
-  }
+  const attachFirestoreListener = () => {
+    unsubFirestore();
+    unsubFirestore = () => {};
+    if (!firebaseAuth.currentUser) return;
+    try {
+      const q = query(
+        collection(firestore, "joinRequests"),
+        where("classId", "==", classId),
+        where("status", "==", "pending"),
+        ...(firebaseAuth.currentUser.isAnonymous ? [where("demoTeacher", "==", true)] : [])
+      );
+      unsubFirestore = onSnapshot(
+        q,
+        (snapshot) => {
+          const remote = snapshot.docs.map((d) => d.data() as JoinRequest);
+          emitMerged(remote);
+        },
+        (err) => {
+          console.error("[JoinRequests] Firestore listener error:", err);
+        }
+      );
+    } catch {
+      // Ignore
+    }
+  };
+
+  attachFirestoreListener();
+  const unsubAuth = onAuthStateChanged(firebaseAuth, () => {
+    attachFirestoreListener();
+  });
 
   return () => {
     window.removeEventListener("storage", onStorage);
     ch?.close();
+    unsubAuth();
     unsubFirestore();
   };
 }
 
+
+export async function cancelStudentJoinRequest(requestId: string): Promise<void> {
+  const local = readLocalMap<JoinRequest>(REQUESTS_KEY);
+  if (local[requestId]) {
+    delete local[requestId];
+    writeLocalMap(REQUESTS_KEY, local);
+  }
+  broadcastQrEvent({ type: "requests-updated" });
+  try {
+    await deleteDoc(doc(firestore, "joinRequests", requestId));
+  } catch (err) {
+    console.warn("[JoinRequest] Could not delete remote pending request:", err);
+  }
+}
 
 export async function updateJoinRequestStatus(
   requestId: string,
@@ -396,7 +483,8 @@ export async function revokeStudentEnrollment(params: {
     const q = query(
       collection(firestore, "joinRequests"),
       where("classId", "==", params.classId),
-      where("studentEmail", "==", emailLower)
+      where("studentEmail", "==", emailLower),
+      ...(firebaseAuth.currentUser?.isAnonymous ? [where("demoTeacher", "==", true)] : [])
     );
     const snap = await getDocs(q);
     for (const d of snap.docs) {
@@ -418,6 +506,7 @@ export async function revokeStudentEnrollment(params: {
       studentEmail: emailLower,
       status: "kicked",
       createdAt: Date.now(),
+      ...(firebaseAuth.currentUser?.isAnonymous ? { demoTeacher: true } : {}),
     };
     local[kickedId] = entry;
     queueableFirestoreSet("joinRequests", kickedId, entry as unknown as Record<string, unknown>);
@@ -498,6 +587,7 @@ export interface AttendanceQrToken {
   expiresAt: number;
   used: boolean;
   usedBy?: string;
+  demoTeacher?: boolean;
 }
 
 export interface AttendanceScan {
@@ -513,6 +603,7 @@ export interface AttendanceScan {
   studentEmail: string;
   token?: string;
   createdAt: number;
+  demoTeacher?: boolean;
 }
 
 export function createAttendanceQrToken(params: {
@@ -541,13 +632,14 @@ export function createAttendanceQrToken(params: {
     createdAt: now,
     expiresAt: now + QR_EXPIRY_SECONDS * 1000,
     used: false,
+    ...(firebaseAuth.currentUser?.isAnonymous ? { demoTeacher: true } : {}),
   };
 
   const local = readLocalMap<AttendanceQrToken>(ATT_TOKENS_KEY);
   local[entry.token] = entry;
   writeLocalMap(ATT_TOKENS_KEY, local);
 
-  queueableFirestoreSet("qrAttendanceTokens", entry.token, entry as unknown as Record<string, unknown>);
+  publishQrTokenToFirestore("qrAttendanceTokens", entry.token, entry as unknown as Record<string, unknown>);
   return entry;
 }
 
@@ -641,7 +733,7 @@ export async function consumeAttendanceQr(params: {
   let firestoreDenied = false;
   try {
     const tokenRef = doc(firestore, "qrAttendanceTokens", token);
-    const snap = await getDoc(tokenRef);
+    const snap = await getTokenDocWithRetry(tokenRef);
     if (snap.exists()) {
       const preData = snap.data() as AttendanceQrToken | undefined;
       if (preData && preData.classId === classId) {
@@ -709,6 +801,7 @@ export async function consumeAttendanceQr(params: {
           studentEmail: emailLower,
           token,
           createdAt: now,
+          ...(data.demoTeacher ? { demoTeacher: true } : {}),
         };
         tx.update(tokenRef, { used: true, usedBy: emailLower });
         tx.set(scanRef, builtScan);
@@ -739,7 +832,7 @@ export async function consumeAttendanceQr(params: {
       throw new Error(
         firestoreDenied
           ? "Unable to process attendance right now. Please try again."
-          : "Invalid or expired attendance QR code."
+          : "Attendance QR not found or expired. Ask your teacher for a fresh QR (and ensure they are signed in with a UOL Google account)."
       );
     }
     if (hasLocalDuplicateScan(data.date, data.lectureNumber)) {
@@ -839,7 +932,11 @@ function subscribeToAttendanceScanQuery(
 
   let unsubFirestore = () => {};
   try {
-    const q = query(collection(firestore, "attendanceScans"), ...constraints);
+    const q = query(
+      collection(firestore, "attendanceScans"),
+      ...constraints,
+      ...(firebaseAuth.currentUser?.isAnonymous ? [where("demoTeacher", "==", true)] : [])
+    );
     unsubFirestore = onSnapshot(
       q,
       (snapshot) => {

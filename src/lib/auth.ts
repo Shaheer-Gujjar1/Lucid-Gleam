@@ -7,6 +7,7 @@ import {
   deleteUser,
   GoogleAuthProvider,
   signInWithCredential,
+  signInAnonymously,
   User,
 } from "firebase/auth";
 import { Capacitor } from "@capacitor/core";
@@ -218,6 +219,14 @@ export async function signOutUser(): Promise<void> {
     await FirebaseAuthentication.signOut().catch(() => {});
   }
   resetTeacherCloudSyncState();
+  if (auth.currentUser?.isAnonymous) {
+    try {
+      await deleteUser(auth.currentUser);
+      return;
+    } catch {
+      // Fall back to signOut if deleteUser requires recent login
+    }
+  }
   await firebaseSignOut(auth);
 }
 
@@ -252,7 +261,13 @@ export function getDemoProfile(): AuthProfile | null {
   }
 }
 
-export function signInAsDemo(role: UserRole): AuthProfile {
+let lastDemoAuthError: string | null = null;
+
+export function getDemoAuthError(): string | null {
+  return lastDemoAuthError;
+}
+
+export async function signInAsDemo(role: UserRole): Promise<AuthProfile> {
   if (role !== "teacher") {
     throw new Error("Only Demo Teacher is enabled.");
   }
@@ -261,7 +276,26 @@ export function signInAsDemo(role: UserRole): AuthProfile {
   } catch {
     // Ignore storage errors
   }
-  return DEMO_PROFILES.teacher;
+  lastDemoAuthError = null;
+  if (!auth.currentUser) {
+    try {
+      const cred = await signInAnonymously(auth);
+      return { ...DEMO_PROFILES.teacher, uid: cred.user.uid };
+    } catch (err) {
+      const code =
+        err && typeof err === "object" && "code" in err
+          ? String((err as { code?: string }).code)
+          : err instanceof Error
+            ? err.message
+            : "unknown";
+      lastDemoAuthError = code;
+      console.warn("[Demo Auth] Anonymous sign-in failed:", code, err);
+    }
+  }
+  return {
+    ...DEMO_PROFILES.teacher,
+    uid: auth.currentUser?.uid || DEMO_PROFILES.teacher.uid,
+  };
 }
 
 export function subscribeToAuth(callback: (profile: AuthProfile | null) => void): () => void {
@@ -279,10 +313,35 @@ export function subscribeToAuth(callback: (profile: AuthProfile | null) => void)
     })
     .catch(() => {});
 
+  let restoringDemoAnon = false;
+
   return onAuthStateChanged(auth, async (user) => {
     if (!user) {
       // TEMP_DEV_DEMO: Remove getDemoProfile() fallback before production
-      callback(getDemoProfile());
+      const demo = getDemoProfile();
+      if (demo && !restoringDemoAnon) {
+        restoringDemoAnon = true;
+        try {
+          const cred = await signInAnonymously(auth);
+          lastDemoAuthError = null;
+          callback({ ...demo, uid: cred.user.uid });
+          return;
+        } catch (err) {
+          const code =
+            err && typeof err === "object" && "code" in err
+              ? String((err as { code?: string }).code)
+              : err instanceof Error
+                ? err.message
+                : "unknown";
+          lastDemoAuthError = code;
+          console.warn("[Demo Auth] Anonymous sign-in failed:", code, err);
+        }
+      }
+      callback(demo);
+      return;
+    }
+    if (user.isAnonymous && getDemoProfile()) {
+      callback({ ...DEMO_PROFILES.teacher, uid: user.uid });
       return;
     }
     const profile = buildAuthProfile(user);

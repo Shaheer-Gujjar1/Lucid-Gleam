@@ -79,6 +79,7 @@ interface ClassStudentsProps {
 export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
   const [className, setClassName] = useState("Class");
   const [subjects, setSubjects] = useState<ClassSubject[]>([]);
+  const { profile } = useAuth();
   const [students, setStudents] = useState<Student[]>([]);
   const [blacklists, setBlacklists] = useState<StudentBlacklist[]>([]);
   const [warningStudent, setWarningStudent] = useState<Student | null>(null);
@@ -129,7 +130,7 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
       unsubRequests();
       unsubBlacklists();
     };
-  }, [classId, loadStudents]);
+  }, [classId, loadStudents, profile?.uid]);
 
   const generateFreshQr = useCallback(
     (previousToken?: string) => {
@@ -275,8 +276,6 @@ export function ClassStudents({ classId, onDataChange }: ClassStudentsProps) {
       photo: student.photo || "",
     });
   };
-
-  const { profile } = useAuth();
 
   const handleDelete = async () => {
     if (!deleteId) return;

@@ -10,7 +10,7 @@ interface AuthContextValue {
   loading: boolean;
   signOut: () => Promise<void>;
   // TEMP_DEV_DEMO: Remove signInDemo before production
-  signInDemo: (role: UserRole) => void;
+  signInDemo: (role: UserRole) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -29,13 +29,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // TEMP_DEV_DEMO: Remove signInDemo before production
-  const signInDemo = (role: UserRole) => {
+  const signInDemo = async (role: UserRole) => {
     try {
       localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
     } catch {
       // Ignore storage errors
     }
-    setProfile(signInAsDemo(role));
+    const demoProfile = await signInAsDemo(role);
+    setProfile(demoProfile);
     setLoading(false);
   };
 
