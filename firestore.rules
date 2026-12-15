@@ -78,11 +78,27 @@ service cloud.firestore {
         getAfter(/databases/$(database)/documents/qrJoinTokens/$(request.resource.data.token)).data.usedBy == email() &&
         (!('demoTeacher' in request.resource.data) || request.resource.data.demoTeacher == (getAfter(/databases/$(database)/documents/qrJoinTokens/$(request.resource.data.token)).data.demoTeacher == true))
       );
-      allow update: if (isTeacher() || (isDemoTeacher() && resource.data.demoTeacher == true)) &&
-        request.resource.data.status in ['pending', 'approved', 'rejected', 'kicked'];
+      allow update: if (
+        (isTeacher() || (isDemoTeacher() && resource.data.demoTeacher == true)) &&
+        request.resource.data.status in ['pending', 'approved', 'rejected', 'kicked']
+      ) || (
+        isStudent() &&
+        resource.data.studentEmail == email() &&
+        resource.data.status == 'rejected' &&
+        request.resource.data.studentEmail == email() &&
+        request.resource.data.classId == resource.data.classId &&
+        isValidString(request.resource.data.studentName, 100) &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.token is string &&
+        exists(/databases/$(database)/documents/qrJoinTokens/$(request.resource.data.token)) &&
+        getAfter(/databases/$(database)/documents/qrJoinTokens/$(request.resource.data.token)).data.classId == request.resource.data.classId &&
+        getAfter(/databases/$(database)/documents/qrJoinTokens/$(request.resource.data.token)).data.used == true &&
+        getAfter(/databases/$(database)/documents/qrJoinTokens/$(request.resource.data.token)).data.usedBy == email() &&
+        (!('demoTeacher' in request.resource.data) || request.resource.data.demoTeacher == (getAfter(/databases/$(database)/documents/qrJoinTokens/$(request.resource.data.token)).data.demoTeacher == true))
+      );
       allow delete: if isTeacher() ||
         (isDemoTeacher() && resource.data.demoTeacher == true) ||
-        (isStudent() && resource.data.studentEmail == email() && resource.data.status == 'pending');
+        (isStudent() && resource.data.studentEmail == email() && resource.data.status in ['pending', 'rejected']);
     }
 
     // 40-second Single-Use Attendance QR Tokens:

@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { EditorialGuidePanel } from "@/components/ui/EditorialGuidePanel";
 import { useAuth } from "@/contexts/AuthContext";
-import { consumeAndSendJoinRequest, consumeAttendanceQr } from "@/lib/qrEnrollment";
+import { consumeAndSendJoinRequest, consumeAttendanceQr, getJoinQrPreview } from "@/lib/qrEnrollment";
 import { extractStudentSapId } from "@/lib/studentUtils";
 import { getSafeErrorMessage } from "@/lib/utils";
 import { QrCode, CheckCircle2, AlertCircle, ArrowLeft, Loader2 } from "lucide-react";
@@ -43,6 +43,21 @@ export default function JoinClassPage() {
   }, [extractedSapId]);
   const [doneMessage, setDoneMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [targetClassName, setTargetClassName] = useState<string | null>(null);
+  const [targetTeacherName, setTargetTeacherName] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (qrType !== "enroll" || !classId || !token) return;
+    let active = true;
+    void getJoinQrPreview(token, classId).then((info) => {
+      if (!active || !info) return;
+      setTargetClassName(info.className);
+      if (info.teacherName) setTargetTeacherName(info.teacherName);
+    });
+    return () => {
+      active = false;
+    };
+  }, [qrType, classId, token]);
 
   // Auto-submit attendance QR immediately when scanned
   useEffect(() => {
@@ -179,6 +194,18 @@ export default function JoinClassPage() {
                   <span className="font-semibold text-foreground">Confirm your details</span>
                   <Badge variant="outline" className="ml-auto text-xs font-mono">Single-Use QR</Badge>
                 </div>
+
+                {targetClassName && (
+                  <div className="rounded-xl border border-primary/30 bg-primary/10 px-3.5 py-2.5 space-y-0.5">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-primary">
+                      Joining Class
+                    </p>
+                    <p className="text-sm font-bold text-foreground truncate">{targetClassName}</p>
+                    {targetTeacherName && (
+                      <p className="text-xs text-muted-foreground truncate">Instructor: {targetTeacherName}</p>
+                    )}
+                  </div>
+                )}
 
                 {error && (
                   <div className="flex items-start gap-2.5 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">

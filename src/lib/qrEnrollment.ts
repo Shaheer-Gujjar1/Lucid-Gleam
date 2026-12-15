@@ -193,6 +193,38 @@ export function subscribeToJoinToken(
 }
 
 
+export async function getJoinQrPreview(
+  token: string,
+  classId: string
+): Promise<{ className: string; teacherName?: string } | null> {
+  if (!token || !classId) return null;
+  try {
+    const snap = await getTokenDocWithRetry(doc(firestore, "qrJoinTokens", token));
+    if (snap.exists()) {
+      const data = snap.data() as QrJoinToken;
+      if (data.classId === classId && data.className) {
+        return { className: data.className };
+      }
+    }
+  } catch {
+    // Fallback to localStorage or syncedClasses below
+  }
+  const local = readLocalMap<QrJoinToken>(TOKENS_KEY);
+  if (local[token]?.classId === classId && local[token]?.className) {
+    return { className: local[token].className };
+  }
+  try {
+    const clsSnap = await getDoc(doc(firestore, "syncedClasses", classId));
+    if (clsSnap.exists()) {
+      const cls = clsSnap.data() as { name?: string; teacherName?: string };
+      if (cls.name) return { className: cls.name, teacherName: cls.teacherName };
+    }
+  } catch {
+    // Ignore
+  }
+  return null;
+}
+
 export async function consumeAndSendJoinRequest(params: {
   classId: string;
   token: string;
@@ -209,22 +241,23 @@ export async function consumeAndSendJoinRequest(params: {
 
   let builtRequest: JoinRequest | null = null;
 
+  const tokenRef = doc(firestore, "qrJoinTokens", token);
+  const requestRef = doc(firestore, "joinRequests", requestId);
+  try {
+    const existingStatusSnap = await getDoc(requestRef);
+    if (existingStatusSnap.exists() && (existingStatusSnap.data() as JoinRequest).status === "approved") {
+      throw new Error("You are already enrolled in this class.");
+    }
+  } catch (statusErr) {
+    if (statusErr instanceof Error && statusErr.message === "You are already enrolled in this class.") {
+      throw statusErr;
+    }
+  }
+
   // Try Firestore transaction first for atomic single-use + anti-trolling enforcement
   let usedFirestore = false;
   let firestoreDenied = false;
   try {
-    const tokenRef = doc(firestore, "qrJoinTokens", token);
-    const requestRef = doc(firestore, "joinRequests", requestId);
-    try {
-      const existingStatusSnap = await getDoc(requestRef);
-      if (existingStatusSnap.exists() && (existingStatusSnap.data() as JoinRequest).status === "approved") {
-        throw new Error("You are already enrolled in this class.");
-      }
-    } catch (statusErr) {
-      if (statusErr instanceof Error && statusErr.message === "You are already enrolled in this class.") {
-        throw statusErr;
-      }
-    }
     const snap = await getTokenDocWithRetry(tokenRef);
     if (snap.exists()) {
       const preData = snap.data() as QrJoinToken | undefined;
@@ -257,6 +290,9 @@ export async function consumeAndSendJoinRequest(params: {
           const existingStatus = (existingReqSnap.data() as JoinRequest).status;
           if (existingStatus === "approved") {
             throw new Error("You are already enrolled in this class.");
+          }
+          if (existingStatus === "kicked") {
+            throw new Error("You were removed from this class by the teacher.");
           }
           if (existingStatus === "pending") {
             throw new Error("You already have a pending join request for this class.");
