@@ -215,6 +215,16 @@ export async function consumeAndSendJoinRequest(params: {
   try {
     const tokenRef = doc(firestore, "qrJoinTokens", token);
     const requestRef = doc(firestore, "joinRequests", requestId);
+    try {
+      const existingStatusSnap = await getDoc(requestRef);
+      if (existingStatusSnap.exists() && (existingStatusSnap.data() as JoinRequest).status === "approved") {
+        throw new Error("You are already enrolled in this class.");
+      }
+    } catch (statusErr) {
+      if (statusErr instanceof Error && statusErr.message === "You are already enrolled in this class.") {
+        throw statusErr;
+      }
+    }
     const snap = await getTokenDocWithRetry(tokenRef);
     if (snap.exists()) {
       const preData = snap.data() as QrJoinToken | undefined;
@@ -319,7 +329,7 @@ export async function consumeAndSendJoinRequest(params: {
       throw new Error(
         firestoreDenied
           ? "Unable to process request right now. Please try again."
-          : "QR code not found or expired. Ask your teacher for a fresh QR (and ensure they are signed in with a UOL Google account)."
+          : "This QR code is invalid or expired. Ask your teacher for a fresh QR code."
       );
     }
     if (data.used) {
@@ -844,7 +854,7 @@ export async function consumeAttendanceQr(params: {
       throw new Error(
         firestoreDenied
           ? "Unable to process attendance right now. Please try again."
-          : "Attendance QR not found or expired. Ask your teacher for a fresh QR (and ensure they are signed in with a UOL Google account)."
+          : "This attendance QR code is invalid or expired. Ask your teacher for a fresh QR code."
       );
     }
     if (hasLocalDuplicateScan(data.date, data.lectureNumber)) {
